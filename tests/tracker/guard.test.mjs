@@ -117,6 +117,52 @@ test('a transition id is turned into its name through the transitions the agent 
   });
 });
 
+// PCAR-50 of private-car-v1 (2026-12-11): the atlassian MCP server now takes transition: {id | name} or targetStatus,
+// and refuses transitionId and transitionName; the guard read only those, and refused every transition of an agent.
+test('the transition comes as transition: {name} or {id}, as the atlassian MCP server takes it since December 2026', async () => {
+  const jira = () => fakeJira({ transitions: [{ id: '21', name: 'Start', to: { name: 'In Progress' } }] });
+  assert.deepEqual(await run(call('fe-dev', { transition: { name: 'Start' } }), jira()), { allow: true });
+  assert.deepEqual(await run(call('fe-dev', { transition: { id: '21' } }), jira()), { allow: true });
+  assert.deepEqual(await run(call('fe-dev', { transition: { id: '41' } }), jira()), { allow: false, reason: 'jira-guard: transition 41 is not available on DEMO-12' });
+  assert.deepEqual(await run(call('fe-dev', { transition: { id: '21', name: 'Reopen' } }), jira()), {
+    allow: false,
+    reason: 'jira-guard: transition 21 on DEMO-12 is "Start", not "Reopen"',
+  });
+  assert.deepEqual(await run(call('fe-dev', { transition: { name: 'Reopen' } }), jira()), {
+    allow: false,
+    reason: 'jira-guard: the contract has no transition "Reopen" for a Story',
+  });
+  // A transition to the sprint alone, or no transition at all, moves nothing the guard can check.
+  assert.deepEqual(await run(call('fe-dev', { sprint: { name: 'Sprint 1' } }), jira()), {
+    allow: false,
+    reason: 'jira-guard: name the transition to make on DEMO-12, as transition: {name: "<transition>"}',
+  });
+});
+
+test('a target status is turned into the one transition that lands on it; none or more than one is refused', async () => {
+  const one = () => fakeJira({ transitions: [{ id: '21', name: 'Start', to: { name: 'In Progress' } }, { id: '31', name: 'Cancel', to: { name: 'Cancelled' } }] });
+  assert.deepEqual(await run(call('fe-dev', { targetStatus: { name: 'In Progress' } }), one()), { allow: true });
+  // Its id is a transition id, as the server reads it.
+  assert.deepEqual(await run(call('fe-dev', { targetStatus: { id: '21' } }), one()), { allow: true });
+  assert.deepEqual(await run(call('fe-dev', { targetStatus: { id: '21', name: 'Cancelled' } }), one()), {
+    allow: false,
+    reason: 'jira-guard: transition 21 on DEMO-12 leads to "In Progress", not "Cancelled"',
+  });
+  assert.deepEqual(await run(call('fe-dev', { targetStatus: { name: 'Done' } }), one()), {
+    allow: false,
+    reason: 'jira-guard: no transition available on DEMO-12 leads to "Done"',
+  });
+  const two = fakeJira({ transitions: [{ id: '21', name: 'Start', to: { name: 'In Progress' } }, { id: '22', name: 'Resume', to: { name: 'In Progress' } }] });
+  assert.deepEqual(await run(call('fe-dev', { targetStatus: { name: 'In Progress' } }), two), {
+    allow: false,
+    reason: 'jira-guard: "Start" and "Resume" lead to "In Progress" on DEMO-12; name one, as transition: {name: "<transition>"}',
+  });
+  assert.deepEqual(await run(call('fe-dev', { transition: { name: 'Start' }, targetStatus: { name: 'In Progress' } }), one()), {
+    allow: false,
+    reason: 'jira-guard: give transition or targetStatus, not both',
+  });
+});
+
 test('a transition the contract does not have, or not from the current status, is refused', async () => {
   assert.deepEqual(await run(call('fe-dev', { transitionName: 'Start' }), fakeJira({ st: status('In Review') })), {
     allow: false,

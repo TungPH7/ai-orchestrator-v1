@@ -273,6 +273,36 @@ test('no agent puts ao-env-auth through a transition either, or in a string of l
   assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: { labels: ['ao-env-auth-old'] } }), ALLOW, 'another label that only starts the same');
 });
 
+// PCAR-50 of private-car-v1 (2026-12-11): the atlassian MCP server now takes the fields of createJiraIssue,
+// editJiraIssue and transitionJiraIssue as a list of {id | key | name, value}, so "labels" is no longer a key and every
+// check of labels missed them. An entry may name the labels by a display name in another language, so the hook reads
+// every entry but the text ones.
+test('the labels in a fields list of entries are checked as the labels of an object were', () => {
+  const byAgent = (tool, input, agent = 'devops') => checkToolCall({ hook_event_name: 'PreToolUse', tool_name: `mcp__atlassian__${tool}`, tool_input: { cloudId: mapping.cloud_id, ...input }, agent_type: agent }, { mapping, space: 'DEMO' });
+  const envAuth = { allow: false, reason: 'jira: only you put the label ao-env-auth on an item: it gives devops the basic auth of Development and Staging' };
+  assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: [{ id: 'labels', value: ['ao-ops', 'ao-env-auth'] }] }), envAuth);
+  assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: [{ name: 'Labels', value: ['ao-env-auth'] }] }), envAuth);
+  assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: [{ name: 'Nhãn', value: ['ao-env-auth'] }] }), envAuth, 'a display name in another language');
+  assert.deepEqual(byAgent('transitionJiraIssue', { issueIdOrKey: 'DEMO-12', transition: { name: 'Start' }, fields: [{ key: 'labels', value: 'ao-ops ao-env-auth' }] }), envAuth);
+  assert.deepEqual(byAgent('createJiraIssue', { projectKey: 'DEMO', issueType: 'Task', summary: 'x', fields: [{ id: 'labels', value: ['ao-env-auth'] }] }, 'ba'), envAuth);
+  assert.deepEqual(byAgent('createJiraIssue', { projectKey: 'DEMO', issueType: 'Task', summary: 'x', labels: ['ao-env-auth'] }, 'ba'), envAuth, 'the labels input of createJiraIssue');
+  // Words in a summary or a description are not a label, nor are the other fields an agent sets.
+  assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: [{ name: 'Description', value: 'Bạn gắn ao-env-auth cho Task này' }, { id: 'summary', value: 'ao-env-auth' }] }), ALLOW);
+  assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: [{ id: 'labels', value: ['ao-ops', 'ao-devops', 'needs-you'] }, { id: 'customfield_10021', value: [{ value: 'Impediment' }] }] }), ALLOW);
+
+  const level = { allow: false, reason: 'jira: only ba, from the plan you approved, and you put a level label (ao-level-*) on an item: it sets how much review and QA the item gets' };
+  const create = (labels) => ({ projectKey: 'DEMO', issueType: 'Bug', summary: 'x', fields: [{ id: 'labels', value: labels }] });
+  assert.deepEqual(byAgent('createJiraIssue', create(['ao-level-light']), 'qa'), level);
+  assert.deepEqual(byAgent('createJiraIssue', create(['ao-level-light']), 'ba'), ALLOW);
+  const review = { allow: false, reason: 'jira: only ba, from the plan you approved, and you put ao-review-on or ao-review-skip on an item: it decides whether the item is reviewed' };
+  assert.deepEqual(byAgent('createJiraIssue', create(['ao-review-skip']), 'qa'), review);
+  // Flagging writes the whole list, as fields.labels did: it passes, and a level changed in it does not count.
+  assert.deepEqual(byAgent('editJiraIssue', { issueIdOrKey: 'DEMO-12', fields: [{ id: 'labels', value: ['ao-fe-dev', 'ao-level-standard', 'ao-review-skip', 'needs-you'] }] }, 'fe-dev'), ALLOW);
+
+  const viaUpdate = { allow: false, reason: 'jira: write a comment with addOrEditJiraIssueComment alone, not in the update of a transition or an edit: the hook sends it as plain text, as Jira then keeps it' };
+  assert.deepEqual(byAgent('transitionJiraIssue', { issueIdOrKey: 'DEMO-12', transition: { name: 'Submit' }, fields: [{ name: 'Comment', value: 'Frontend Developer: xong' }] }, 'fe-dev'), viaUpdate);
+});
+
 // Second review of shop PR #81 (security, High): the hook guessed what Jira makes of markdown and HTML, and guessed
 // wrong: Jira kept the words of a link whose target held a "<", and decoded references the hook did not know, so a
 // request or a QA report slipped past it. The hook now sends the comment of an agent other than qa itself, as escaped
