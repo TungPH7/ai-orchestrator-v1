@@ -13,7 +13,9 @@ import { parse } from 'yaml';
 // /ao-qa runs the same tests on Development or Staging: E2E_<APP>_URL is the URL of each public app there, such as
 // E2E_ADMIN_URL, and E2E_BASE_URL that of the first one. Tests tagged @local still run on the apps started here, since
 // only the apps of an environment reach its API. With E2E_HTTP_USER and E2E_HTTP_PASSWORD, Chrome and the request
-// fixture send basic auth to the origin of each app only.
+// fixture send basic auth to the origin of each app only. Keep the projects that run on an environment on Chrome: WebKit
+// answers 401 when httpCredentials carry an origin, and gets in only without one, which would send the password to
+// every host a test reaches (private-car-v1, QA of PCAR-77). A WebKit project runs on the apps started here.
 //
 // Playwright writes the context options into a trace, httpCredentials with the password in clear, so the trace of an
 // environment test holds the basic auth of Development or Staging. The kit keeps those traces off Jira; do not upload
