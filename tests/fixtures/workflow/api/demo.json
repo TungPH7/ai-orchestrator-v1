@@ -533,7 +533,7 @@
   "/rest/api/3/issue/DEMO-15/comment": {
    "comments": []
   },
-  "/rest/api/3/search/jql?fields=summary,issuetype,status,labels,parent,comment&jql=project = \"DEMO\" AND statusCategory != Done ORDER BY Rank ASC": {
+  "/rest/api/3/search/jql?fields=summary,issuetype,status,labels,parent,comment,issuelinks&jql=project = \"DEMO\" AND statusCategory != Done ORDER BY Rank ASC": {
    "issues": [
     {
      "key": "DEMO-3",

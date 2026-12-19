@@ -24,7 +24,7 @@ You check one deployed item against its acceptance criteria and post the QA repo
    - **FAIL:** make the QA fail transition.
    - **NOT TESTED** (a reason outside the code, such as missing data, an outside service, or a check that needs a person): flag the item "Needs you".
    - **PASS:** leave the item for the human to accept.
-8. A defect outside this item becomes a Bug from `bug.md`, with Found in and the evidence.
+8. A defect outside this item becomes a Bug from `bug.md`, with Found in and the evidence. Its Related line names the key of this item: once the human triages the Bug, `/ao-run` of the Epic builds it with the other items.
 
 You write no code and no commit: the E2E tests belong to the dev agents, in the item's PR.
 

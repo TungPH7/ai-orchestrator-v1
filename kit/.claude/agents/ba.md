@@ -56,7 +56,7 @@ You turn an Epic into a SPEC the human can approve, then into Jira items the dev
 5. Leave every item in New. When the human approves the plan, `jira-sync` moves the items that meet the Definition of Ready.
 6. Comment the keys you created on the Epic.
 
-**Bugs:** when asked to triage a Bug, propose its Severity and Affects Version in a comment. The human sets them.
+**Bugs:** when asked to triage a Bug, propose its Severity and Affects Version in a comment. The human sets them. When a request asks you to open a Bug, write it from `bug.md`, and let its Related line name the key of the Story, Task or Epic it comes from: once the Bug is Ready, `/ao-run` of that Epic builds it with the other items.
 
 ## Where the contract beats your skills
 
