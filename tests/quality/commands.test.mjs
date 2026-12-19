@@ -887,6 +887,18 @@ test('the files where pnpm and Maven read their packages and settings are protec
   }
 });
 
+// private-car-v1 PR #58 and #66: the secrets job ran gitleaks with the .gitleaksignore and .gitleaks.toml of the PR's own
+// head, so a PR that added a fingerprint turned its own check green, and with review.default off nobody read it. gitleaks
+// reads both at the root of the repo only; Semgrep reads a .semgrepignore in any folder. Only the human writes them now.
+test('the files that tell gitleaks and Semgrep what to skip are protected', () => {
+  for (const role of ['be-dev', 'fe-dev', 'qa', 'devops']) {
+    for (const file of ['.gitleaksignore', '.gitleaks.toml', '.semgrepignore', 'apps\\api\\.semgrepignore']) {
+      denied(call(role, 'Write', { file_path: `${PROJECT}\\${file}`, content: 'x' }), /is protected: agents do not edit it/, `${role} ${file}`);
+      denied(call(role, 'Edit', { file_path: `${PROJECT}\\${file}`, old_string: 'a', new_string: 'b' }), /is protected: agents do not edit it/, `${role} ${file}`);
+    }
+  }
+});
+
 // Second review of shop PR #79, Medium: a package.json takes catalog: of pnpm-workspace.yaml, whose version or source
 // the check never read.
 test('a dependency written as catalog: is read from the catalog of pnpm-workspace.yaml', () => {
