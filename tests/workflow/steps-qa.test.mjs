@@ -135,6 +135,24 @@ test('/ao-qa stops while the QA environment does not run a release that holds th
   assert.equal(unmerged.reason, 'PR #15 of DEMO-21 is not merged');
 });
 
+// private-car-v1, PCAR-21 and PCAR-22: QA of PCAR-21 started at 01:23 on what Development ran, two minutes before the
+// deploy of the merge of PR #34 began; the deploy replaced Development during the QA.
+test('/ao-qa waits while a newer head of develop is on its way to Development, so the deploy does not come during the QA', () => {
+  const NEXT = 'd'.repeat(40);
+  const coming = decide(qaFacts({ qa: { incoming: { sha: NEXT, deploying: false } } }));
+  assert.deepEqual([coming.go, coming.waits], [false, 'deploy']);
+  assert.equal(coming.reason, 'Development runs cccccccc, but the deployer has yet to put dddddddd, the head of develop, there: it would replace Development during the QA');
+  assert.match(coming.next, /once its CI is green.*\/ao-qa DEMO-21 again/);
+  const deploying = decide(qaFacts({ qa: { incoming: { sha: NEXT, deploying: true } } }));
+  assert.deepEqual([deploying.go, deploying.waits], [false, 'deploy']);
+  assert.equal(deploying.reason, 'the deployer is putting dddddddd, the head of develop, on Development: it would replace Development during the QA');
+  // A qa run the usage limit stopped waits too: it would go on in a new worktree, on a version about to go.
+  const stopped = { key: 'DEMO-21', runs: [{ n: 1, command: 'qa', role: 'qa', purpose: 'qa', effort: 'high', session: 's-qa-1', outcome: 'usage-limit', qa: { environment: 'development', sha: RUNNING } }] };
+  assert.equal(decide(qaFacts({ qa: { incoming: { sha: NEXT, deploying: false } }, run: stopped })).waits, 'deploy');
+  // Nothing on its way: qa runs.
+  assert.equal(decide(qaFacts({ qa: { incoming: null } })).go, true);
+});
+
 test('Next of an item in Ready for QA is /ao-qa', () => {
   assert.equal(nextFor({ key: 'DEMO-21', workType: 'story', state: 'ready-for-qa', flagged: false }), '/ao-qa DEMO-21');
 });
