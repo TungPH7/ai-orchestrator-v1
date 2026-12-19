@@ -262,7 +262,7 @@ test('/ao-qa records the Medium and Low of the PR in the findings Task of the Ep
   const minorFindings = [{ role: 'reviewer', severity: 'Low', where: 'a.ts:1', finding: 'x', id: '01234567' }];
   const epic = { key: 'DEMO-20' };
   const first = decide(qaFacts({ epic, pr: { minorFindings }, findings: { key: null, recorded: false } }));
-  assert.deepEqual(first.runs, [{ action: 'findings-task', key: 'DEMO-21', epic: 'DEMO-20', task: null, pr: 15, findings: minorFindings, continue: true }]);
+  assert.deepEqual(first.runs, [{ action: 'findings-task', key: 'DEMO-21', epic: 'DEMO-20', task: null, pr: 15, findings: minorFindings, builtBy: [], continue: true }]);
   assert.equal(decide(qaFacts({ epic, pr: { minorFindings }, findings: { key: 'DEMO-40', recorded: true } })).runs[0].role, 'qa');
 });
 

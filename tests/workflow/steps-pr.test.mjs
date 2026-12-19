@@ -116,7 +116,8 @@ test('/ao-build stops: not Ready, a dependency not merged, the docs PR not merge
     [storyFacts({ dependenciesMerged: false, unmergedDependencies: ['DEMO-18', 'DEMO-19'], item: { blockedBy: ['DEMO-17', 'DEMO-18', 'DEMO-19'] } }), /^DEMO-18, DEMO-19 are not merged yet/, /^\/ao-status DEMO-18$/],
     [storyFacts({ docs: { branch: 'feature/DEMO-20-spec', exists: true, pr: { number: 14, state: 'open', merged: false } } }), /docs PR of Epic DEMO-20 is not merged/, /\/ao-plan DEMO-20/],
     [storyFacts({ item: { subtasks: [sub('DEMO-22', 'be-dev', { roles: [], role: null, labels: [] })] } }), /DEMO-22 has no role label: \/ao-build does not guess/, /label it ao-<role>/],
-    [storyFacts({ item: { subtasks: [], roles: ['be-dev', 'fe-dev'], role: 'be-dev' } }), /DEMO-21 has 2 role labels/, /label it/],
+    // Findings Task PCAR-96 of private-car-v1: two role labels on a Task; the way out is Sub-tasks, one role each.
+    [storyFacts({ item: { subtasks: [], roles: ['be-dev', 'fe-dev'], role: 'be-dev' } }), /DEMO-21 has 2 role labels/, /^Ask ba to keep one role label on DEMO-21, or to split it into Sub-tasks with one role label each, BE first, then \/ao-build DEMO-21$/],
     [storyFacts({ wip: { epicShaping: { used: 0, limit: 1 }, devAgent: { 'be-dev': false, 'fe-dev': true } } }), /be-dev is at its WIP limit dev-agent/, /\/ao-status/],
     // T14 of C2, finding 9: the stop names the items that hold the WIP, and that a draft PR waiting for your preview does.
     [storyFacts({ wip: { epicShaping: { used: 0, limit: 1 }, devAgent: { 'be-dev': false, 'fe-dev': true }, holders: { 'be-dev': ['DEMO-30'] } } }), /^be-dev is at its WIP limit dev-agent: DEMO-30 is In Progress\. An item whose draft PR waits for your preview holds it too, until you \/ao-preview or \/ao-review it$/, /\/ao-status/],
