@@ -44,7 +44,7 @@ import { startAgentProcess, killTree, stopProcessesUnder } from '../lib/workflow
 import { answers, portBusy, previewRunner } from '../lib/workflow/preview-run.mjs';
 import { withLoggedSession } from '../lib/workflow/runs.mjs';
 import { gatherFacts, readRunning } from '../lib/workflow/facts.mjs';
-import { basicAuthEnv, qaFollowUp } from '../lib/workflow/qa.mjs';
+import { basicAuthEnv, compileFirst, javaAppDirs, qaFollowUp } from '../lib/workflow/qa.mjs';
 import { releaseCutChanges } from '../lib/release/release-cut.mjs';
 import { changelogWith, notesPullRequest, onReleaseHead, waitForMerge } from '../lib/release/release-pr.mjs';
 import { requestDeploy } from '../lib/release/deploy-request.mjs';
@@ -752,6 +752,8 @@ export function longTmpDir(realpath = realpathSync.native, tmp = tmpdir()) {
   }
 }
 export const reviewTreePath = (project, name, tmp = longTmpDir()) => join(tmp, 'ao-reviews', `${basename(resolve(project))}-${name}`);
+// How long the compile of one Java app of a qa worktree may take: Maven downloads what ~/.m2 lacks first.
+const COMPILE_TIMEOUT = 15 * 60 * 1000;
 function addWorktree({ name, sha, install = false, keepInstructions = false }) {
   const path = reviewTreePath(projectDir, name);
   if (existsSync(path)) {
@@ -786,6 +788,16 @@ function addWorktree({ name, sha, install = false, keepInstructions = false }) {
     const projectYaml = join(projectDir, '.ai-orchestrator', 'project.yaml');
     const { copy } = runsSettings(existsSync(projectYaml) ? parse(readFileSync(projectYaml, 'utf8')) : {});
     copyRunFiles({ existsSync, mkdirSync, copyFileSync }, projectDir, path, copy);
+    // The Java apps compiled with their tests, so the first E2E of qa does not wait for Maven longer than Playwright
+    // waits for a server (private-car-v1, QA of PCAR-59, PCAR-60 and PCAR-63). With the env of the install: no secret.
+    const dirs = javaAppDirs({ path, list: (dir) => (existsSync(dir) ? readdirSync(dir) : []), exists: existsSync });
+    if (dirs.length > 0) console.log(`Compiling ${dirs.join(', ')} with their tests in the worktree of ${name} (mvnw.mjs typecheck test-compile)`);
+    const compiled = compileFirst({ path, dirs, mvnw: join(kitDir, 'scripts', 'mvnw.mjs'), run: (args) => spawnSync(process.execPath, args, { cwd: path, env, encoding: 'utf8', timeout: COMPILE_TIMEOUT, maxBuffer: 64 * 1024 * 1024 }) });
+    if (!compiled.ok) {
+      removeWorktree({ name });
+      return { ok: false, reason: compiled.reason };
+    }
+    for (const note of compiled.notes) console.log(note);
   }
   return { ok: true, path: path.replaceAll('\\', '/') };
 }
