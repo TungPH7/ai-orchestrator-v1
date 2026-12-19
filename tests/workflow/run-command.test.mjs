@@ -124,3 +124,26 @@ test('what the runs cost since the dispatcher started, from state.json', () => {
   };
   assert.equal(spentSince(['DEMO-21', 'DEMO-22', 'DEMO-23'], Date.parse('2026-11-20T08:30:00.000Z'), (key) => states[key] ?? null), 3.25);
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-17): rounds stayed quiet for 20 to 40 minutes. A dry command of ao-step
+// that gives no answer in time is ended, so a round ends and the board is read again.
+test('a dry command that gives no answer in time is ended', async () => {
+  const killed = [];
+  const spawn = (command, args) => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {
+      killed.push(args.slice(1).join(' '));
+      setImmediate(() => child.emit('close', null));
+      return true;
+    };
+    return child;
+  };
+  const e = effects(spawn, fakeFs(), { askTimeoutMs: 20 });
+  await assert.rejects(e.readBoard(), /ao-step status --json gave no board: it gave no answer in \d+ min/);
+  const decision = await e.decide('build', 'DEMO-21');
+  assert.equal(decision.waits, 'fix');
+  assert.match(decision.reason, /gave no decision: it gave no answer in \d+ min/);
+  assert.deepEqual(killed, ['status --json', 'build DEMO-21 --json']);
+});

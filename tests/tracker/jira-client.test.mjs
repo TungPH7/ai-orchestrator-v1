@@ -153,3 +153,64 @@ test('a read-only client refuses to attach, without sending the request', async 
   await assert.rejects(client.attach('DEMO-21', 'cart.png', Buffer.from('x')), /read-only/i);
   assert.equal(calls.length, 0);
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-16 and 2026-12-18): one "fetch failed" of a Jira read ended the dispatcher,
+// and rounds stayed quiet for 20 to 40 minutes, maybe on a request that never answered. A read is tried again on a
+// network error, a timeout, 429 and 5xx, as the GitHub client does; a write is sent once, since it may have been done.
+test('a read is tried again on 429, 5xx, a network error and a timeout; a write is sent once', async () => {
+  const waits = [];
+  const sleep = async (ms) => waits.push(ms);
+  const flaky = fakeFetch([{ status: 429, body: {} }, { status: 502, body: {} }, { body: { key: 'DEMO-1' } }]);
+  assert.deepEqual(await createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: flaky.fetch, sleep }).get('/rest/api/3/issue/DEMO-1'), { key: 'DEMO-1' });
+  assert.deepEqual(waits, [1000, 2000]);
+
+  waits.length = 0;
+  let thrown = 0;
+  const offline = async () => {
+    thrown += 1;
+    if (thrown === 1) throw new TypeError('fetch failed');
+    if (thrown === 2) throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    return new Response(JSON.stringify({ issues: [], isLast: true }), { status: 200 });
+  };
+  assert.deepEqual(await createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: offline, sleep }).searchAll('project = DEMO', ['status']), []);
+  assert.deepEqual(waits, [1000, 2000]);
+
+  waits.length = 0;
+  const down = fakeFetch([503, 503, 503, 503].map((status) => ({ status, body: {} })));
+  await assert.rejects(createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: down.fetch, sleep }).get('/rest/api/3/myself'), /GET \/rest\/api\/3\/myself returned 503/);
+  assert.deepEqual([down.calls.length, waits], [4, [1000, 2000, 4000]]);
+
+  waits.length = 0;
+  const write = fakeFetch([{ status: 502, body: {} }]);
+  await assert.rejects(createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: write.fetch, sleep, write: true }).editItem('DEMO-1', { fields: {} }), /PUT .* returned 502/);
+  const missing = fakeFetch([{ status: 404, body: {} }]);
+  await assert.rejects(createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: missing.fetch, sleep }).get('/rest/api/3/issue/DEMO-9'), /returned 404/);
+  assert.deepEqual([write.calls.length, missing.calls.length, waits], [1, 1, []]);
+});
+
+// The same runs: "ao-step: fetch failed" did not say what failed. A request that never got an answer names itself.
+test('a request that gets no answer fails with its method and path, and the cause', async () => {
+  const sleep = async () => {};
+  const offline = async () => {
+    throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+  };
+  await assert.rejects(createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: offline, sleep }).get('/rest/api/3/search/jql'), (error) => {
+    assert.match(error.message, /^Jira GET \/rest\/api\/3\/search\/jql got no answer: fetch failed \(ECONNRESET\)$/);
+    assert.equal(error.cause.message, 'fetch failed');
+    return true;
+  });
+  const slow = async () => {
+    throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+  };
+  await assert.rejects(createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch: slow, sleep, write: true }).comment('DEMO-1', 'x'), /^Error: Jira POST \/rest\/api\/3\/issue\/DEMO-1\/comment got no answer in 30 s$/);
+});
+
+test('every request, an upload too, carries a timeout', async () => {
+  const { fetch, calls } = fakeFetch([{ body: {} }, { status: 204 }, { body: [] }]);
+  const client = createJiraClient({ cloudId: 'c1', authorization: 'Bearer x', fetch, write: true });
+  await client.get('/rest/api/3/myself');
+  await client.editItem('DEMO-1', { fields: {} });
+  await client.attach('DEMO-1', 'a.png', Buffer.from('x'));
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every(({ init }) => init.signal instanceof AbortSignal), 'each fetch has a signal');
+});

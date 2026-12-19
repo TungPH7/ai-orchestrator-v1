@@ -206,3 +206,85 @@ test('an item In Review whose PR is merged waits for its deploy; one whose PR cl
   const again = await round({ items: [epic('in-progress'), story('DEMO-21', 'in-review')], decide: decider({ 'review 16': GO('reviewer') }), pulls: [{ key: 'DEMO-21', number: 16, draft: false }], merged: [{ key: 'DEMO-21', number: 15 }] });
   assert.deepEqual(again.start.map(({ command, arg }) => `${command} ${arg}`), ['review 16']);
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-16 at 01:42 and 2026-12-18 at 02:40): one "ao-step status --json gave no
+// board: ao-step: fetch failed" ended the dispatcher while it only waited for you, and nobody was told. A board that
+// cannot be read is read again after pollMs; only five failures in a row, once nothing runs, end the run, saying why.
+test('a board that cannot be read is read again; five failures in a row end the run with why', async () => {
+  const board = { items: [epic('in-progress'), story('DEMO-21', 'ready')], pulls: [] };
+  const w = world(board, {
+    'build DEMO-21': (b) => {
+      b.items[1].state = 'in-qa';
+      return STOP('you', 'Accept');
+    },
+  });
+  let reads = 0;
+  const flaky = async () => {
+    reads += 1;
+    if (reads <= 2) throw new Error('ao-step status --json gave no board: ao-step: fetch failed');
+    return structuredClone(board);
+  };
+  const base = { scope: { epic: 'DEMO-20' }, cap: 1, budgetUsd: 30, idleMs: 0, pollMs: 120000, readLocks: () => [], decide: boardDecider(board), start: w.start, spent: () => 0, stopAsked: () => false, now: w.now, sleep: w.sleep, log: w.logLine };
+  const end = await runDispatcher({ ...base, readBoard: flaky });
+  assert.equal(end.reason, 'idle');
+  assert.deepEqual(w.started, ['build DEMO-21']);
+  assert.equal(w.log.filter((line) => line === 'board unreadable: ao-step status --json gave no board: ao-step: fetch failed, tries again in 2 min').length, 2, w.log.join('\n'));
+  assert.ok(w.now() >= 2 * 120000, 'it waited pollMs after each failure');
+
+  const w2 = world(board, {});
+  const down = async () => {
+    throw new Error('ao-step status --json gave no board: ao-step: fetch failed');
+  };
+  const stopped = await runDispatcher({ ...base, readBoard: down, start: w2.start, now: w2.now, sleep: w2.sleep, log: w2.logLine });
+  assert.equal(stopped.reason, 'board');
+  assert.equal(stopped.error, 'ao-step status --json gave no board: ao-step: fetch failed');
+  assert.deepEqual(w2.started, []);
+  assert.equal(w2.log.filter((line) => line.startsWith('board unreadable:')).length, 5, w2.log.join('\n'));
+  assert.equal(w2.log.at(-1), 'the board could not be read 5 times in a row: /ao-run stops');
+  assert.equal(w2.now(), 4 * 120000, 'it waited pollMs between the five tries');
+});
+
+// The same Epic: a command started before the board went down still runs, so the dispatcher waits for it to end, and
+// tries the board again meanwhile, rather than leave it behind.
+test('a board that cannot be read does not end the run while one of its commands runs', async () => {
+  const board = { items: [epic('in-progress'), story('DEMO-21', 'ready')], pulls: [] };
+  let release;
+  const running = new Promise((done) => {
+    release = done;
+  });
+  let reads = 0;
+  let clock = 0;
+  const log = [];
+  const end = await runDispatcher({
+    scope: { epic: 'DEMO-20' }, cap: 1, budgetUsd: 30, idleMs: 0, pollMs: 1000,
+    readBoard: async () => {
+      reads += 1;
+      if (reads === 1) return structuredClone(board);
+      if (reads === 8) release({ go: false, waits: 'you', reason: 'Accept' });
+      throw new Error('fetch failed');
+    },
+    readLocks: () => [], decide: boardDecider(board), start: () => running, spent: () => 0, stopAsked: () => false,
+    now: () => clock, sleep: async (ms) => { clock += ms; }, log: (line) => log.push(line),
+  });
+  assert.equal(end.reason, 'board');
+  assert.ok(log.includes('end /ao-build DEMO-21: STOP Accept'), log.join('\n'));
+  assert.ok(log.indexOf('end /ao-build DEMO-21: STOP Accept') < log.indexOf('the board could not be read 5 times in a row: /ao-run stops'), log.join('\n'));
+});
+
+// /ao-run PCAR-52 (2026-12-17): no round from 07:56 to 08:33, and nothing said why. A round that takes more than 5
+// minutes says so, so a dispatcher that seems quiet shows where its time goes.
+test('a round that takes more than 5 minutes is logged', async () => {
+  const board = { items: [epic('in-progress'), story('DEMO-21', 'in-qa')], pulls: [] };
+  let clock = 0;
+  const log = [];
+  await runDispatcher({
+    scope: { epic: 'DEMO-20' }, cap: 1, budgetUsd: 30, idleMs: 0, pollMs: 1000,
+    readBoard: async () => {
+      clock += 7 * 60000;
+      return structuredClone(board);
+    },
+    readLocks: () => [], decide: boardDecider(board), start: async () => null, spent: () => 0, stopAsked: () => false,
+    now: () => clock, sleep: async (ms) => { clock += ms; }, log: (line) => log.push(line),
+  });
+  assert.ok(log.includes('a round took 7 min: reading the board and the dry runs of ao-step'), log.join('\n'));
+});

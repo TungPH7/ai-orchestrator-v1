@@ -144,3 +144,18 @@ test('a read is tried again on 500 too', async () => {
   assert.deepEqual(await createGitHubClient({ repo: 'TungPH7/shop', token: 't', fetch: flaky.fetch, sleep: async (ms) => waits.push(ms) }).get('/pulls/82'), { number: 82 });
   assert.deepEqual(waits, [1000]);
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-17): rounds stayed quiet for 20 to 40 minutes, maybe on a request that
+// never answered. Every request carries a timeout, and one that gets no answer names itself.
+test('every request carries a timeout, and a read that gets no answer names itself', async () => {
+  const { fetch, calls } = fakeFetch([{ body: {} }, { status: 201, body: {} }]);
+  const github = createGitHubClient({ repo: 'TungPH7/shop', token: 't', fetch, write: true });
+  await github.get('/pulls/1');
+  await github.request('POST', '/issues/1/comments', {}, { body: 'x' });
+  assert.ok(calls.every(({ init }) => init.signal instanceof AbortSignal), 'each fetch has a signal');
+
+  const slow = async () => {
+    throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+  };
+  await assert.rejects(createGitHubClient({ repo: 'TungPH7/shop', token: 't', fetch: slow, sleep: async () => {} }).get('/pulls/1'), /^Error: GitHub GET \/pulls\/1 got no answer in 30 s$/);
+});
