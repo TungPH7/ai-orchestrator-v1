@@ -79,4 +79,6 @@ test('DoD: the criteria of each type, and the DoD of Epic (spec 2.5)', () => {
 
 test('5 conventions on branches, PRs, Sub-tasks and splitting work (spec 2.3)', () => {
   assert.equal(contract.work_item_conventions.length, 5);
+  // private-car-v1, PCAR-8: a Task that changes the UI or a public API with its reason in the plan is not a Story.
+  assert.match(contract.work_item_conventions[4], /trừ khi dòng của nó trong Task List của plan đã duyệt ghi `· task:` kèm lý do/);
 });

@@ -1144,7 +1144,7 @@ async function qaLightReport({ key, result, body }, { mapping }) {
 // The Medium and Low a review left on a merged PR, to the findings Task of its Epic (C1 spec section 2), with the CI
 // token: the Task made at the first of them, labelled, a child of the Epic that blocks it, then one comment per PR.
 // It searches again before it makes or comments, so a second run adds nothing.
-async function findingsTaskAction({ key, epic, task, pr, findings }, { mapping, contract, space }) {
+async function findingsTaskAction({ key, epic, task, pr, findings, builtBy }, { mapping, contract, space }) {
   const jira = ciJira(mapping);
   const label = mapping.work_labels.findings;
   const notes = [];
@@ -1159,7 +1159,7 @@ async function findingsTaskAction({ key, epic, task, pr, findings }, { mapping, 
   }
   const comments = await jira.getAll(`/rest/api/3/issue/${encodeURIComponent(found)}/comment`, {}, 'comments');
   if (comments.some(({ body }) => adfText(body).includes(recordedLine(pr)))) return [...notes, `${found} names PR #${pr} already.`];
-  await jira.request('POST', `/rest/api/3/issue/${encodeURIComponent(found)}/comment`, {}, { body: markdownToAdf(findingsComment({ key, pr, findings })) });
+  await jira.request('POST', `/rest/api/3/issue/${encodeURIComponent(found)}/comment`, {}, { body: markdownToAdf(findingsComment({ key, pr, findings, builtBy })) });
   return [...notes, `Added the ${findings.length} Medium and Low finding${findings.length === 1 ? '' : 's'} of PR #${pr} to ${found}.`];
 }
 
