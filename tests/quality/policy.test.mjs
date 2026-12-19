@@ -362,3 +362,24 @@ test('osv-scanner scans the pom.xml of the Java apps a PR changes, every one on 
   assert.equal(scanTries(() => (scans++, { status: 128 }), { pause: () => {} }).status, 128);
   assert.equal(scans, 3);
 });
+
+test('a scan that Maven Central refused with 429 waits longer each time, 30, 60 then 120 seconds', () => {
+  // The words of osv-scanner 2 on PR #69 of private-car-v1: three tries 10 s apart all got the 429.
+  const limited = { status: 127, stderr: 'API query failed: Maven registry https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-starter-parent/4.0.10/spring-boot-starter-parent-4.0.10.pom query status: 429' };
+  let waits = [];
+  const answers = [limited, limited, { status: 0, stdout: '{}' }];
+  assert.deepEqual(scanTries(() => answers.shift(), { pause: (ms) => waits.push(ms) }), { status: 0, stdout: '{}' });
+  assert.deepEqual(waits, [30_000, 60_000]);
+
+  waits = [];
+  let scans = 0;
+  assert.equal(scanTries(() => (scans++, limited), { pause: (ms) => waits.push(ms) }).status, 127);
+  assert.deepEqual(waits, [30_000, 60_000, 120_000], 'a 429 that stays ends after the longest wait');
+  assert.equal(scans, 4);
+
+  waits = [];
+  scans = 0;
+  scanTries(() => (scans++, { status: 128, stderr: 'connection reset' }), { pause: (ms) => waits.push(ms) });
+  assert.deepEqual(waits, [10_000, 10_000], 'any other failure keeps its three tries 10 s apart');
+  assert.equal(scans, 3);
+});
