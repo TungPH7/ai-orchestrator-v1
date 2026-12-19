@@ -140,6 +140,21 @@ test('the rules name the one command that runs the tests of an app, so no agent 
   assert.match(text, /Never write a wrapper of your own around Maven, pnpm or npm\./);
 });
 
+// private-car-v1, Epic PCAR-52: ten PRs of be-dev and fe-dev went red on the secrets job for a made-up test key, a 32-hex
+// constant named *_KEY or a fixture `key: <hex>` (PR #58, #61, #62, #66, #67, #70, #80, #84, #85, #88). Each cost a CI
+// round and a fix run, and the agent added its own fingerprint to .gitleaksignore, which is now protected.
+test('both dev agents write test data that does not look like a secret, and leave a pushed false positive to the human', () => {
+  for (const role of ['be-dev', 'fe-dev']) {
+    const text = renderAgent(role, sources);
+    assert.match(text, /hex or base64 of 16 characters or more/, role);
+    assert.match(text, /'a'\.repeat\(32\)/, role);
+    assert.match(text, /never `key`, `secret`, `token` or `password`/, role);
+    assert.match(text, /a fixture field such as `key:`/, role);
+    assert.match(text, /`\.gitleaksignore` is a protected path/, role);
+    assert.match(text, /flag the item "Needs you" with the file, line and rule the `secrets` job printed/, role);
+  }
+});
+
 test('renderAll gives the eleven agents and the rules file, by path under .claude/', () => {
   assert.deepEqual([...renderAll(sources).keys()].sort(), [
     ...Object.keys(sources.roster.roles).map((r) => `agents/${r}.md`),

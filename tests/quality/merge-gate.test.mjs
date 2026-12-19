@@ -124,6 +124,17 @@ test('a PR that changes a protected path is never merged: it needs you, with wha
   });
 });
 
+// private-car-v1 PR #66: the PR added its own fingerprint to .gitleaksignore, and the secrets job, which reads that file
+// from the head, went green on it. Such a PR is yours to merge now, review or no review.
+test('a PR that changes what gitleaks or Semgrep skip is never merged: it needs you', () => {
+  const ignores = (f) => {
+    f.files.push({ filename: '.gitleaksignore', status: 'modified' });
+    f.files.push({ filename: '.gitleaks.toml', status: 'added' });
+    f.files.push({ filename: 'apps/api/.semgrepignore', status: 'added' });
+  };
+  assert.deepEqual(decide(ignores), { action: 'needs-you', paths: ['.gitleaksignore', '.gitleaks.toml', 'apps/api/.semgrepignore'], missing: [] });
+});
+
 // On Windows (NTFS) a checkout writes .Claude/rules/x.md into .claude/rules/, so a protected path in another case is the
 // protected path itself (live-run-fixes spec 2.9).
 test('a protected path in another case is a protected path: the PR is yours to merge', () => {

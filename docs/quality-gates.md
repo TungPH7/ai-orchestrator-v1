@@ -135,7 +135,7 @@ Báo cáo coverage là lcov của app JS (`coverage/lcov.info`), và báo cáo X
 
 ### `secrets`
 
-gitleaks quét các commit của PR; khi push thì quét các commit mới. Log của bước **Scan the new commits** chỉ ra file, dòng và commit có secret.
+gitleaks quét các commit của PR; khi push thì quét các commit mới. Log của bước **Scan the new commits** chạy với `--verbose`, nên ghi file, dòng, commit, rule và fingerprint của từng finding. `--redact` vẫn che giá trị (private-car-v1 PR #66: trước đây log chỉ có `leaks found: 1`).
 
 Secret đã nằm trong lịch sử git, nên xóa nó ở một commit sau là chưa đủ:
 
@@ -143,6 +143,8 @@ Secret đã nằm trong lịch sử git, nên xóa nó ở một commit sau là 
 2. Viết lại các commit của nhánh để bỏ secret, rồi force push lên nhánh của PR.
 
 Chỉ thêm `gitleaks:allow` khi chắc chắn đó không phải secret, và ghi `reason:` trên cùng dòng.
+
+**Báo nhầm trong commit đã push**, như một mã thử 32 ký tự hex tên `*_KEY` (private-car-v1, Epic PCAR-52: mười PR): `gitleaks:allow` ở commit sau không gỡ được, vì gitleaks đọc mọi commit của PR. Khi đó chỉ bạn thêm fingerprint mà log in ra vào `.gitleaksignore`, trên nhánh của PR. `.gitleaksignore` và `.gitleaks.toml` là đường dẫn được bảo vệ (từ private-car-v1 PR #58 và #66): trước đó job đọc hai file này từ chính head của PR, nên một PR tự thêm fingerprint là tự làm job của nó xanh, và khi tắt review thì không ai đọc. Giờ agent không sửa được chúng, và `merge-gate` để PR đó cho bạn merge. Dev agent thì đổi dữ liệu thử ở commit mới, rồi gắn cờ "Needs you" kèm file, dòng và rule. Prompt của `be-dev` và `fe-dev` dặn viết dữ liệu thử có entropy thấp hay sinh lúc chạy (`'a'.repeat(32)`), và không đặt tên có `key`, `secret`, `token`, `password`, để lỗi này không xảy ra từ đầu.
 
 ### `sast`
 
@@ -155,7 +157,7 @@ Semgrep chỉ báo finding do thay đổi mang vào:
 - Commit gốc của một repo, và lượt chạy tay `gh workflow run CI --ref <nhánh>`, được quét toàn bộ. Muốn xem các finding cũ của một repo đang có thì chạy tay.
 - Chỉ chạy tay được trên `develop`, `main` hay `release/*`. Trên nhánh khác, mọi job đỏ ngay ở bước đầu **By hand only on develop, main or release/\***. Lượt chạy tay không có các phần chỉ chạy trên PR, nên nó không được phép ghi check xanh lên commit của PR.
 
-Sửa code theo gợi ý của rule. Nếu là báo nhầm, thêm `nosemgrep` kèm `reason:` trên cùng dòng; reviewer sẽ đọc lý do.
+Sửa code theo gợi ý của rule. Nếu là báo nhầm, thêm `nosemgrep` kèm `reason:` trên cùng dòng; reviewer sẽ đọc lý do. `.semgrepignore`, ở mọi thư mục, là đường dẫn được bảo vệ: chỉ bạn bỏ cả một file hay thư mục khỏi lần quét.
 
 ### Job CI riêng của dự án: `ci.project.yml`
 
@@ -335,7 +337,7 @@ Từ `dev-workflow` (spec mục 2.4), tài liệu của một Epic (SPEC, design
 
 Bạn tự merge trong hai trường hợp đầu dưới đây. Trường hợp 3, PR release và PR merge ngược, giờ do `merge-gate` merge. `audit` vẫn kiểm cả ba, nên hãy làm đủ các bước trước khi bấm Merge.
 
-1. **PR của agent sửa file được bảo vệ:** `.github/workflows/**`, `.githooks/**`, `.claude/**` (ở mọi độ sâu), `.ai-orchestrator/**`, `.mcp.json`, `.github/CODEOWNERS`, và các file mà trình quản lý gói đọc registry hay cấu hình từ đó, ở mọi độ sâu: `.npmrc`, `.yarnrc*`, `bunfig.toml`, `pnpm-workspace.yaml`, `.pnpmfile.*`, `.mvn/`. Danh sách đầy đủ ở `protected_paths` của `quality/gates.yaml`. `merge-gate` in `Needs you`.
+1. **PR của agent sửa file được bảo vệ:** `.github/workflows/**`, `.githooks/**`, `.claude/**` (ở mọi độ sâu), `.ai-orchestrator/**`, `.mcp.json`, `.github/CODEOWNERS`, và các file mà trình quản lý gói đọc registry hay cấu hình từ đó, ở mọi độ sâu: `.npmrc`, `.yarnrc*`, `bunfig.toml`, `pnpm-workspace.yaml`, `.pnpmfile.*`, `.mvn/`; và các file bảo job `secrets` hay `sast` bỏ qua: `.gitleaksignore`, `.gitleaks.toml` ở gốc repo, `.semgrepignore` ở mọi độ sâu. Danh sách đầy đủ ở `protected_paths` của `quality/gates.yaml`. `merge-gate` in `Needs you`.
    - Workflow chạy theo `pull_request` dùng bản nằm trong PR, nên một PR sửa `ci.yml` có thể tự làm `CI` của nó xanh. Vì vậy hãy đọc kỹ diff ở tab **Files changed**.
    - PR vẫn phải đủ mọi điều kiện khác: `CI` xanh, hai báo cáo không còn Critical hay High, và approve của bạn trên commit đầu.
    - Sau đó bấm **Squash and merge** **(đối chiếu giao diện)**. `audit` chỉ chấp nhận PR này khi người merge là một login trong `AO_APPROVERS`.

@@ -42,6 +42,8 @@ test('the Java paths that decide who calls the API, what it reads and how it is 
 
 test('the protected paths are critical, in any case, and a kit copy is critical', () => {
   for (const file of ['.github/workflows/ci.yml', '.Claude/rules/x.md', '.ai-orchestrator/lib/workflow/steps.mjs', '.githooks/pre-commit', '.mcp.json']) assert.equal(tier(file), 'critical', file);
+  // private-car-v1 PR #58 and #66: a PR that tells gitleaks or Semgrep to skip a finding of its own is critical.
+  for (const file of ['.gitleaksignore', '.gitleaks.toml', '.semgrepignore', 'apps/web/.semgrepignore']) assert.equal(tier(file), 'critical', file);
 });
 
 test('a PR of docs only is docs, unless a file is critical: the instructions of the agents are Markdown too', () => {
