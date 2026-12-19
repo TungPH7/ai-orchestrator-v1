@@ -17,6 +17,27 @@ test('the scope of an Epic is the Epic and its Stories, Tasks and Bugs; a list o
   assert.deepEqual(scopeOf(items, { keys: ['DEMO-30'] }).map(({ key }) => key), ['DEMO-30']);
 });
 
+// private-car-v1, /ao-run PCAR-52: qa and ba opened PCAR-98, 99 and 100 while working on the Epic; they were Ready and
+// ao-step build said GO, but /ao-run stood idle, since a Bug is no child of the Epic.
+test('the scope of an Epic takes the Bugs that relate to it or to one of its items once they leave New, and nothing else', () => {
+  const bug = (key, state, relates) => ({ key, type: 'Bug', workType: 'bug', state, flagged: false, requests: [], parent: null, relates });
+  const items = [
+    epic('in-progress'),
+    story('DEMO-21', 'ready'),
+    bug('DEMO-98', 'ready', ['DEMO-20']),
+    bug('DEMO-99', 'in-progress', ['DEMO-7', 'DEMO-20']),
+    bug('DEMO-100', 'new', ['DEMO-20']),
+    bug('DEMO-101', 'ready', ['DEMO-7']),
+    bug('DEMO-102', 'ready', []),
+    bug('DEMO-103', 'ready-for-qa', ['DEMO-21']),
+    { ...story('DEMO-40', 'ready', { parent: null }), relates: ['DEMO-20'] },
+  ];
+  assert.deepEqual(scopeOf(items, { epic: 'DEMO-20' }).map(({ key }) => key), ['DEMO-20', 'DEMO-21', 'DEMO-98', 'DEMO-99', 'DEMO-103'], 'a Bug still in New waits for you to triage it, and holds no run');
+  assert.deepEqual(scopeOf(items, { keys: ['DEMO-101'] }).map(({ key }) => key), ['DEMO-101'], 'a list of keys is those items, as before');
+  const doneStory = [epic('in-progress', { children: [{ key: 'DEMO-22', state: 'done' }] }), bug('DEMO-104', 'ready', ['DEMO-22'])];
+  assert.deepEqual(scopeOf(doneStory, { epic: 'DEMO-20' }).map(({ key }) => key), ['DEMO-20', 'DEMO-104'], 'a Bug of a Story already Done, which the board leaves out');
+});
+
 test('a round starts what is done first: QA, then review, then build, each kind in the order of the board', async () => {
   const items = [epic('in-progress'), story('DEMO-21', 'ready'), story('DEMO-22', 'ready-for-qa'), story('DEMO-23', 'in-review'), story('DEMO-24', 'ready')];
   const pulls = [{ key: 'DEMO-23', number: 15, draft: false }];

@@ -267,6 +267,38 @@ test('/ao-status of the space reads the items of an Epic In Progress, with their
   assert.deepEqual(items.slice(1).map(({ children }) => children), [undefined, undefined], 'only an Epic In Progress can be completed');
 });
 
+// private-car-v1, /ao-run PCAR-52: qa and ba opened PCAR-98 to PCAR-100 while working on the Epic, each with the line
+// "Related: PCAR-52" of templates/bug.md, and /ao-run of the Epic builds a Bug that relates to it.
+test('/ao-status of the space gives each item the keys it relates to: a Relates link, or the Related line of a Bug', async () => {
+  const issue = (key, type, status, more = {}) => ({ key, fields: { summary: key, issuetype: { name: type }, status: { name: status }, labels: [], ...more } });
+  const relates = { name: 'Relates', inward: 'relates to', outward: 'relates to' };
+  const quote = (...content) => ({ type: 'doc', version: 1, content: [{ type: 'blockquote', content: [{ type: 'paragraph', content }] }, { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Steps to Reproduce' }] }] });
+  const open = `project = "DEMO" AND statusCategory != Done ORDER BY Rank ASC`;
+  const bugs = `project = "DEMO" AND issuetype = "Bug" AND statusCategory != Done`;
+  const jira = fakeJira({
+    search: {
+      [open]: [
+        issue('DEMO-98', 'Bug', 'Ready', { issuelinks: [{ type: relates, outwardIssue: { key: 'DEMO-11' } }, { type: { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'DEMO-9' } }] }),
+        issue('DEMO-99', 'Bug', 'Ready', { issuelinks: [{ type: relates, inwardIssue: { key: 'DEMO-11' } }] }),
+        issue('DEMO-100', 'Bug', 'Ready'),
+        issue('DEMO-101', 'Bug', 'Ready'),
+        issue('DEMO-15', 'Task', 'New'),
+      ],
+      [bugs]: [
+        { key: 'DEMO-100', fields: { description: quote({ type: 'text', text: 'Related:', marks: [{ type: 'strong' }] }, { type: 'text', text: ' DEMO-12, DEMO-11' }) } },
+        { key: 'DEMO-101', fields: { description: quote({ type: 'text', text: 'Related: <key of the Story or Epic this Bug belongs to>' }) } },
+        { key: 'DEMO-98', fields: { description: '> **Related:** DEMO-11\n\nSee DEMO-7.' } },
+      ],
+    },
+  });
+  const { items } = await gatherFacts({ command: 'status', jira, github: { getAll: async () => [], get: async () => [] }, local: noLocal, ...ctx });
+  assert.deepEqual(items.map(({ key, relates: keys }) => [key, keys]), [['DEMO-98', ['DEMO-11']], ['DEMO-99', ['DEMO-11']], ['DEMO-100', ['DEMO-12', 'DEMO-11']], ['DEMO-101', []], ['DEMO-15', []]]);
+  assert.deepEqual(jira.searches.filter((jql) => jql === bugs), [bugs], 'the descriptions of the open Bugs, read once');
+  const none = fakeJira({ search: { [open]: [issue('DEMO-15', 'Task', 'New')] } });
+  await gatherFacts({ command: 'status', jira: none, github: { getAll: async () => [], get: async () => [] }, local: noLocal, ...ctx });
+  assert.deepEqual(none.searches, [open], 'a board with no Bug reads no description');
+});
+
 // Stage spec commits on the docs branch of this checkout and pushes only with the docs PR (spec 2.4): ba's SPEC is not
 // on GitHub yet when ux and sa come next (T17 of dev-workflow, Epic DEMO-20).
 test('the docs of an Epic are read from the docs branch of this checkout when it is here, before GitHub has it', async () => {
