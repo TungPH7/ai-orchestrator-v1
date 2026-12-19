@@ -38,6 +38,7 @@ import { createGitHubClient, readGitHubToken } from '../lib/tracker/github-clien
 import { markdownToAdf } from '../lib/tracker/adf.mjs';
 import { findingsComment, findingsTask, recordedLine } from '../lib/workflow/findings.mjs';
 import { waiverBody } from '../lib/quality/waivers.mjs';
+import { maskSecrets, secretValues } from '../lib/quality/secret-values.mjs';
 import { bearerAuth, createJiraClient } from '../lib/tracker/jira-client.mjs';
 import { readMapping } from '../lib/tracker/mapping.mjs';
 import { startAgentProcess, killTree, stopProcessesUnder } from '../lib/workflow/agent-process.mjs';
@@ -639,10 +640,14 @@ function alive(pid) {
   }
 }
 
-// One run: ao-agent.mjs with its stream-json output appended to the log as it comes; resolves with the lines.
+// One run: ao-agent.mjs with its stream-json output appended to the log as it comes; resolves with the lines. Each
+// line is masked first: the basic auth qa gets, the tokens of the kit and the password of any URL never reach the log,
+// state.json or last.md (private-car-v1, PCAR-16, PCAR-56, PCAR-94).
 function startAgent(run, logFile, onStart) {
   const { command, args, env } = agentCommand(run, kitDir);
+  const secrets = secretValues({ ...process.env, ...env });
   return startAgentProcess({
+    mask: (line) => maskSecrets(line, secrets),
     // onStart gets the pid, for a watch that may stop the run (watchQa).
     spawn: (...args) => {
       const child = spawn(...args);

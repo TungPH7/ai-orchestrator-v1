@@ -28,7 +28,7 @@ test('every script of the kit is either copied into projects or kept in the kit,
   const scripts = readdirSync(join(ROOT, 'scripts')).filter((name) => name.endsWith('.mjs')).sort();
   assert.deepEqual([...PROJECT_SCRIPTS, ...KIT_ONLY_SCRIPTS].sort(), scripts);
   assert.equal(PROJECT_SCRIPTS.some((name) => KIT_ONLY_SCRIPTS.includes(name)), false);
-  for (const name of ['ao-step.mjs', 'render-agents.mjs', 'install-hooks.mjs']) assert.ok(PROJECT_SCRIPTS.includes(name), name);
+  for (const name of ['ao-step.mjs', 'render-agents.mjs', 'install-hooks.mjs', 'scan-secrets.mjs']) assert.ok(PROJECT_SCRIPTS.includes(name), name);
   for (const name of ['ao-kit.mjs', 'ao-deploy.mjs', 'gh-protect.mjs']) assert.ok(KIT_ONLY_SCRIPTS.includes(name), name);
 });
 

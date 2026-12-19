@@ -526,6 +526,12 @@ test('the basic auth password stays off command lines: only printf, a builtin of
     'E2E_BASE_URL=https://sample-dev.example npx playwright test e2e/notes',
     'node -e "console.log(Boolean(process.env.E2E_HTTP_PASSWORD))"',
     'curl -s "$E2E_BASE_URL/notes" -o /dev/null -w "%{http_code}"',
+    // The check of qa's own evidence reads the password from its environment, not from its command line (private-car-v1,
+    // PCAR-66, PCAR-94).
+    'node .ai-orchestrator/scripts/scan-secrets.mjs .ai/qa/PCAR-94',
+    // The check of a redirect that prints no URL (private-car-v1, PCAR-94: -w %{redirect_url} printed user:password@).
+    'printf \'user = "%s:%s"\n\' "$E2E_HTTP_USER" "$E2E_HTTP_PASSWORD" | curl -sS -K - -o /dev/null -w \'%{http_code} %header{location}\' "$E2E_BASE_URL/vi"',
+    'node .ai-orchestrator/scripts/scan-secrets.mjs .ai/qa/PCAR-94 test-results/report.txt',
   ]) {
     allowed(bash(command, 'qa'), command);
   }

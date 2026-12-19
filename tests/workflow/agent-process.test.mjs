@@ -156,3 +156,38 @@ test('stopProcessesUnder stops the tree of each process that runs from the folde
 test('processesUnder gives nothing when PowerShell prints something that is not JSON (review of shop PR #78)', () => {
   assert.deepEqual(processesUnder(TREE, { platform: 'win32', spawnSync: () => ({ status: 0, stdout: 'WARNING: something\n' }), self: 7 }), []);
 });
+
+// qa printed the basic auth of Development into its run log, and the main session masked .ai/runs/<KEY>/*.jsonl by hand
+// (private-car-v1, PCAR-16, PCAR-56, PCAR-94). With a mask, the log and the lines get each line masked whole, even when
+// the value is split between two chunks of the stream. The value is made up.
+test('with a mask, every line of the log and of the result is masked, a value cut between two chunks too', async () => {
+  const w = world();
+  const mask = (line) => line.replaceAll('Fake-pass-42', '[masked]');
+  const run = startAgentProcess({ ...w.options, mask });
+  const leak = JSON.stringify({ type: 'user', content: 'Location: https://qa:Fake-pass-42@dev.example/' });
+  w.child.stdout.emit('data', Buffer.from(`${INIT}\n${leak.slice(0, 40)}`));
+  w.child.stdout.emit('data', Buffer.from(`${leak.slice(40)}\n${RESULT}`));
+  w.child.stderr.emit('data', Buffer.from('curl: user qa:Fake-'));
+  w.child.stderr.emit('data', Buffer.from('pass-42\n'));
+  w.child.emit('close', 0);
+  const { lines } = await run;
+  const masked = leak.replace('Fake-pass-42', '[masked]');
+  assert.deepEqual(lines, [INIT, masked, RESULT]);
+  const out = w.log.filter(([stream]) => stream === 'stdout').map(([, text]) => text).join('');
+  const err = w.log.filter(([stream]) => stream === 'stderr').map(([, text]) => text).join('');
+  assert.equal(out, `${INIT}\n${masked}\n${RESULT}`);
+  assert.equal(err, 'curl: user qa:[masked]\n');
+});
+
+test('with a mask, a character of two bytes cut between two chunks reaches the log whole', async () => {
+  const w = world();
+  const run = startAgentProcess({ ...w.options, mask: (line) => line });
+  const line = Buffer.from(JSON.stringify({ type: 'user', content: 'Hà Nội' }));
+  const cut = line.indexOf(0xc3) + 1;
+  w.child.stdout.emit('data', line.subarray(0, cut));
+  w.child.stdout.emit('data', Buffer.concat([line.subarray(cut), Buffer.from('\n')]));
+  w.child.emit('close', 0);
+  const { lines } = await run;
+  assert.deepEqual(lines, [line.toString('utf8')]);
+  assert.equal(w.log.map(([, text]) => text).join(''), `${line.toString('utf8')}\n`);
+});
