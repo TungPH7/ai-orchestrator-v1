@@ -49,3 +49,26 @@ test('the kit declares the hook once, in the project settings, for transitionJir
   assert.equal(guards[0].hooks[0].command, 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/jira-guard.mjs"');
   assert.ok(existsSync(HOOK));
 });
+
+// private-car-v1, PCAR-91: near the end of GH_TOKEN the hook buys a new token of ao-review. When it cannot, such as
+// with no App key to read, it goes on with the token it has instead of failing; no token is bought in this test.
+test('a token that cannot be bought again leaves the check to go on', () => {
+  const result = spawnSync(process.execPath, [HOOK], {
+    input: JSON.stringify(transition({ agent_type: 'fe-dev' })),
+    encoding: 'utf8',
+    env: {
+      ...env,
+      AO_KIT_DIR: ROOT,
+      CLAUDE_PROJECT_DIR: ROOT,
+      GH_TOKEN: 'ghs_EXPIRED_MARKER',
+      AO_GH_TOKEN_EXPIRES_AT: '2026-01-01T00:00:00Z',
+      AO_REVIEW_APP: 'ao-review',
+      AO_REVIEW_APP_ID: '1',
+      AO_REVIEW_APP_KEY: '',
+      AO_REVIEW_APP_KEY_FILE: join(ROOT, 'no-such-key.pem'),
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason, 'jira-guard: could not check DEMO-12: ATLASSIAN_AGENT_TOKEN is not set');
+  assert.ok(!`${result.stdout}${result.stderr}`.includes('ghs_EXPIRED_MARKER'));
+});

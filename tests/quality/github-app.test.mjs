@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { appCredentials, appJwt, botIdentity, githubRepoOf, installationToken, renewableToken, userSecret } from '../../lib/quality/github-app.mjs';
+import { appCredentials, appJwt, botIdentity, githubRepoOf, installationToken, renewableToken, sessionToken, userSecret } from '../../lib/quality/github-app.mjs';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -156,4 +156,45 @@ test('a token with no end is kept until renew', async () => {
   assert.equal(await held.get(), 't1');
   assert.equal(await held.get(), 't1');
   assert.equal(await held.renew(), 't2');
+});
+
+// private-car-v1, PCAR-91 and PCAR-93: a build ran 77 minutes, and jira-guard read GitHub with GH_TOKEN, which GitHub had
+// ended after its hour, so Complete of the Sub-task got 401 and the agent flagged the item. sessionToken gives a hook
+// GH_TOKEN while it has more than ten minutes left, and else a new token of the same App, as git gets one for each push.
+test('the session token of a hook: GH_TOKEN while it lasts, a new one near its end', async () => {
+  const now = () => Date.parse('2026-12-17T10:00:00Z');
+  const bought = [];
+  const buy = async () => {
+    bought.push(true);
+    return { token: 'new', expiresAt: '2026-12-17T11:00:00Z' };
+  };
+  const fallback = () => 'old';
+  const env = (expiresAt) => ({ GH_TOKEN: 'old', AO_GH_TOKEN_EXPIRES_AT: expiresAt });
+
+  assert.equal(await sessionToken({ env: env('2026-12-17T10:30:00Z'), now, buy, fallback }), 'old');
+  assert.equal(bought.length, 0, 'a token with half an hour left is not bought again');
+  assert.equal(await sessionToken({ env: env('2026-12-17T10:05:00Z'), now, buy, fallback }), 'new');
+  assert.equal(await sessionToken({ env: env('2026-12-17T09:40:00Z'), now, buy, fallback }), 'new');
+  assert.equal(bought.length, 2);
+});
+
+test('the session token of a hook: no end known, no session token, or no new token keeps what readGitHubToken reads', async () => {
+  const now = () => Date.parse('2026-12-17T10:00:00Z');
+  let bought = 0;
+  const buy = async () => {
+    bought += 1;
+    return { token: 'new' };
+  };
+  const fallback = () => 'read';
+  // The main session, or a session from an ao-agent.mjs that did not say when its token ends.
+  assert.equal(await sessionToken({ env: {}, now, buy, fallback }), 'read');
+  assert.equal(await sessionToken({ env: { GH_TOKEN: 'old' }, now, buy, fallback }), 'read');
+  assert.equal(await sessionToken({ env: { GH_TOKEN: 'old', AO_GH_TOKEN_EXPIRES_AT: 'soon' }, now, buy, fallback }), 'read');
+  assert.equal(await sessionToken({ env: { AO_GH_TOKEN_EXPIRES_AT: '2026-12-17T09:00:00Z' }, now, buy, fallback }), 'read');
+  assert.equal(bought, 0);
+  // The App key cannot be read: the old token meets GitHub, whose 401 says what to do.
+  const broken = async () => {
+    throw new Error('AO_REVIEW_APP_KEY or AO_REVIEW_APP_KEY_FILE is not set');
+  };
+  assert.equal(await sessionToken({ env: { GH_TOKEN: 'old', AO_GH_TOKEN_EXPIRES_AT: '2026-12-17T09:00:00Z' }, now, buy: broken, fallback }), 'read');
 });

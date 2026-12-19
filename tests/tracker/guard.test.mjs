@@ -215,3 +215,23 @@ test('a Story with the label ao-ops is no ops Task: devops may not hand it over 
   const story = fakeJira({ type: 'Story', labels: ['ao-ops'], st: status('In Progress'), comments: [evidence] });
   assert.deepEqual(await run(call('devops', { transitionName: 'Hand over' }), story, noBranch), { allow: false, reason: 'jira-guard: "Hand over" on DEMO-12 needs ops-task' });
 });
+
+// private-car-v1, PCAR-91 and PCAR-93: a run longer than an hour got 401 from GitHub at Complete, since the App token
+// of the session had ended. The reason says so, and that running the command again is enough: its session gets a new
+// token. A 401 of Jira is not about that token, and stays as it was.
+test('a 401 of GitHub says the token of the session expired and that running the command again is enough', async () => {
+  const expired = {
+    async get(path) {
+      throw Object.assign(new Error(`GitHub GET ${path} returned 401: {"message":"Bad credentials"}`), { status: 401 });
+    },
+    async getAll(path) {
+      throw Object.assign(new Error(`GitHub GET ${path} returned 401: {"message":"Bad credentials"}`), { status: 401 });
+    },
+  };
+  const result = await run(call('fe-dev', { transitionName: 'Start' }), fakeJira(), expired);
+  assert.equal(result.allow, false);
+  assert.match(result.reason, /^jira-guard: could not check DEMO-12: GitHub GET .* returned 401: .*Bad credentials/);
+  assert.match(result.reason, /the GitHub token of this agent session has expired/);
+  assert.match(result.reason, /run the same command again, such as \/ao-build <KEY>/);
+  assert.doesNotMatch(result.reason, /renew/i);
+});
