@@ -214,3 +214,10 @@ test('a watcher holds the project only while it writes its file at each round', 
   assert.deepEqual(files.beat(11), { ok: false, pid: 12 });
   assert.equal(JSON.parse(readFileSync(join(project, '.ai', 'runs', 'watch-process.json'), 'utf8')).pid, 12, 'the beat of another watcher writes nothing');
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-16, 2026-12-18): the dispatcher ended on a board it could not read, and the
+// watcher said nothing. It now ends saying so, and the watcher tells it as its own kind.
+test('an /ao-run that ended on a board it could not read is told as such', () => {
+  const line = '02:40 /ao-run PCAR-52 ends: the board could not be read 5 times in a row (ao-step status --json gave no board: ao-step: fetch failed): check the network and the tokens, then run /ao-run again. Spent 3.10 USD';
+  assert.deepEqual(eventToTell(line), { text: '/ao-run ended (board unreadable): /ao-status', mark: null });
+});

@@ -62,7 +62,7 @@ import { admitAgent, claimRole, claimsRole, jiraWipStop, liveLocks, releaseAgent
 import { wipHolders } from '../lib/tracker/facts.mjs';
 import { runsAtOnce } from '../lib/workflow/ports.mjs';
 import { hookKitDrift, hookKitNote } from '../lib/workflow/hook-kit.mjs';
-import { planRound, runDispatcher, scopeOf } from '../lib/workflow/dispatch.mjs';
+import { BOARD_TRIES, planRound, runDispatcher, scopeOf } from '../lib/workflow/dispatch.mjs';
 import { DISPATCHER_FILE, dispatcherEffects, spentSince } from '../lib/workflow/run-command.mjs';
 import { WATCH, boardDue, look, nextWatchState, nowLines, readWatchState, watchEffects } from '../lib/workflow/watch.mjs';
 import { seoChange } from '../lib/workflow/seo-commit.mjs';
@@ -1228,6 +1228,7 @@ const END = {
   budget: (scope, { budget, spent }) => `the runs it started cost ${spent.toFixed(2)} USD, and its budget is ${budget} USD`,
   usage: () => 'an agent hit the usage limit: run /ao-run again after it resets',
   stop: () => '/ao-run --stop asked it to end',
+  board: (scope, { error }) => `the board could not be read ${BOARD_TRIES} times in a row (${error}): check the network and the tokens, then run /ao-run again`,
 };
 
 async function runCommand(keys, values) {
@@ -1300,7 +1301,7 @@ async function runCommand(keys, values) {
       log: effects.log,
       report: ({ running, spent: cost }) => effects.update({ ...record, spentUsd: cost, running }),
     });
-    effects.log(`/ao-run ${label} ends: ${END[end.reason](label, { idleHours: runs.idleHours, budget, spent: spent() })}. Spent ${spent().toFixed(2)} USD`);
+    effects.log(`/ao-run ${label} ends: ${END[end.reason](label, { idleHours: runs.idleHours, budget, spent: spent(), error: end.error })}. Spent ${spent().toFixed(2)} USD`);
     if (end.waiting.length > 0) console.log(['Waiting for you:', ...end.waiting.map((line) => `  ${line}`)].join('\n'));
   } finally {
     effects.unlock();
