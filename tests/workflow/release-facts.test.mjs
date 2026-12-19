@@ -33,6 +33,8 @@ const answers = {
   '/tags': [{ name: 'v0.1.0', commit: { sha: sha('d') } }],
   // project.yaml at what runs (project-scaffold part 2, spec 2.4): none at b, as before part 2.
   [`/contents/.ai-orchestrator/project.yaml?ref=${sha('b')}`]: { $status: 404 },
+  // develop ends at c, whose deploy failed: the deployer keeps b, and nothing comes to Development.
+  '/git/ref/heads/develop': { object: { sha: sha('c') } },
 };
 const github = recordedClient(answers);
 
@@ -86,8 +88,34 @@ test('the QA facts of an item: the QA environment of its route, the release that
     environment: 'development',
     running: { sha: sha('b'), deployment: 2, url: 'https://pilot-dev.ao.t2g.io.vn', projectText: null },
     contains: true,
+    incoming: null,
   });
-  assert.deepEqual(await readQaFacts(github, { base: 'main', mergeCommit: sha('a') }, { contract, mapping }), { environment: 'staging', running: null, contains: false });
+  assert.deepEqual(await readQaFacts(github, { base: 'main', mergeCommit: sha('a') }, { contract, mapping }), { environment: 'staging', running: null, contains: false, incoming: null });
+});
+
+// private-car-v1, PCAR-21 and PCAR-22: PR #34 merged at 01:20, QA of PCAR-21 started at 01:23 on what Development ran,
+// and the deploy of the merge started at 01:25, during the QA. The deployer puts every head of develop on Development
+// once its CI is green, and leaves a deployment with a final status when it refuses one (red CI, failed audit).
+test('the QA facts name the head of develop the deployer has yet to put on Development, or is putting there now', async () => {
+  const { readContract } = await import('../../lib/contract.mjs');
+  const { CONTRACT_DIR } = await import('../helpers/kit.mjs');
+  const { readQaFacts } = await import('../../lib/workflow/facts.mjs');
+  const contract = readContract(CONTRACT_DIR);
+  const facts = (more) => readQaFacts(recordedClient({ ...answers, ...more }), { base: 'develop', mergeCommit: sha('a') }, { contract, mapping });
+  // A new head with no deployment yet: its CI runs, or the deployer has not looked at it.
+  assert.deepEqual((await facts({ '/git/ref/heads/develop': { object: { sha: sha('e') } } })).incoming, { sha: sha('e'), deploying: false });
+  // A deploy of the head under way.
+  const under = {
+    '/git/ref/heads/develop': { object: { sha: sha('e') } },
+    '/deployments?environment=development&per_page=30': [deployment(4, 'e'), deployment(3, 'c'), deployment(2, 'b'), deployment(1, 'a')],
+    '/deployments/4/statuses?per_page=1': latest('in_progress'),
+  };
+  assert.deepEqual((await facts(under)).incoming, { sha: sha('e'), deploying: true });
+  assert.deepEqual((await facts({ ...under, '/deployments/4/statuses?per_page=1': [] })).incoming, { sha: sha('e'), deploying: true });
+  // A head the deployer refused (error) or whose deploy failed (failure) does not come: qa tests what runs.
+  for (const state of ['error', 'failure']) assert.equal((await facts({ ...under, '/deployments/4/statuses?per_page=1': latest(state) })).incoming, null, state);
+  // The head runs already.
+  assert.equal((await facts({ '/git/ref/heads/develop': { object: { sha: sha('b') } } })).incoming, null);
 });
 
 test('the cut facts: the history of develop since the newest tag, the state of each item it names, and the cut point', async () => {

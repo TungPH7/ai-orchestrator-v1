@@ -122,3 +122,35 @@ test('after the qa run of an ops Task: its images go to the item, the rest stays
   assert.deepEqual(notes, ['Attached to DEMO-21: products.png.', 'Behind the basic auth of Development and Staging only images and videos go to Jira, so these stay in .ai/qa/DEMO-21/: api-products.json.']);
   assert.equal(reads, 0);
 });
+
+// private-car-v1, QA of PCAR-59, PCAR-60 and PCAR-63: the first E2E run of each QA failed, since the Spring Boot API
+// compiled for longer than the 120 s Playwright waits for a server in a new worktree; the second run passed. The apps
+// are compiled with their tests before qa starts, as spring-boot:run would compile them (test-compile).
+test('the Java apps of a qa worktree are its app folders that hold a pom.xml, and one at its root', async () => {
+  const { javaAppDirs } = await import('../../lib/workflow/qa.mjs');
+  const files = new Set(['T/apps/api/pom.xml', 'T/apps/admin-api/pom.xml']);
+  const exists = (path) => files.has(path);
+  assert.deepEqual(javaAppDirs({ path: 'T', list: () => ['web', 'api', 'admin-api'], exists }), ['apps/admin-api', 'apps/api']);
+  assert.deepEqual(javaAppDirs({ path: 'T', list: () => [], exists: (path) => path === 'T/pom.xml' }), ['.']);
+  assert.deepEqual(javaAppDirs({ path: 'T', list: () => ['web'], exists }), []);
+});
+
+test('each Java app of the qa worktree compiles with its tests before qa starts; a failure stops the run with the end of Maven', async () => {
+  const { compileFirst } = await import('../../lib/workflow/qa.mjs');
+  const calls = [];
+  const ok = compileFirst({ path: 'T', dirs: ['apps/api', 'apps/admin-api'], mvnw: 'K/scripts/mvnw.mjs', run: (args) => (calls.push(args), { status: 0, stdout: '', stderr: '' }) });
+  assert.deepEqual(ok, { ok: true, notes: ['Compiled apps/api, apps/admin-api with their tests in the qa worktree, so the E2E starts them without compiling'] });
+  assert.deepEqual(calls, [
+    ['K/scripts/mvnw.mjs', 'T/apps/api', 'typecheck', 'test-compile'],
+    ['K/scripts/mvnw.mjs', 'T/apps/admin-api', 'typecheck', 'test-compile'],
+  ]);
+  // A failure is not hidden: the run does not start, and the reason ends with what Maven printed last.
+  const failed = compileFirst({ path: 'T', dirs: ['apps/api', 'apps/admin-api'], mvnw: 'K/scripts/mvnw.mjs', run: () => ({ status: 1, stdout: `${'x'.repeat(900)}[ERROR] COMPILATION ERROR`, stderr: '' }) });
+  assert.equal(failed.ok, false);
+  assert.match(failed.reason, /^apps\/api of the qa worktree does not compile with its tests \(mvnw\.mjs apps\/api typecheck test-compile\): .*\[ERROR\] COMPILATION ERROR$/);
+  assert.ok(failed.reason.length < 700);
+  const stuck = compileFirst({ path: 'T', dirs: ['apps/api'], mvnw: 'K/scripts/mvnw.mjs', run: () => ({ status: null, error: new Error('spawnSync node ETIMEDOUT') }) });
+  assert.equal(stuck.reason, 'apps/api of the qa worktree does not compile with its tests (mvnw.mjs apps/api typecheck test-compile): spawnSync node ETIMEDOUT');
+  // No Java app: nothing runs.
+  assert.deepEqual(compileFirst({ path: 'T', dirs: [], mvnw: 'K/scripts/mvnw.mjs', run: () => assert.fail('ran') }), { ok: true, notes: [] });
+});
