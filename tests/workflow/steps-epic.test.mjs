@@ -289,6 +289,9 @@ test('/ao-status of an Epic: the cost per AC, with runs of unknown cost counted 
   assert.ok(early.lines.includes('Cost of DEMO-20: 0.00 USD in 0 runs of the Epic and its items, no AC in the SPEC yet'));
   const space = decide('status', epicFacts('planning', { command: 'status' }));
   assert.ok(!space.lines.some((line) => line.startsWith('Cost of')), 'only with the runs of the items, which /ao-status <Epic> reads');
+  // private-car-v1, PCAR-52: its docs PR merged and its branch deleted, the SPEC of develop counts the AC.
+  const merged = decide('status', epicFacts('in-progress', { command: 'status', docs: { spec: null, mergedSpec: spec }, itemRuns: [item('DEMO-21', 6)] }));
+  assert.ok(merged.lines.includes('Cost of DEMO-20: 6.00 USD in 1 run of the Epic and its items, 2.00 USD per AC over 3 ACs'), merged.lines.join('\n'));
 });
 
 // C1 spec section 5: at gate ②, the new libraries of the plan, to check with dep-check before you approve them.

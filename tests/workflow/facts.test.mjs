@@ -282,6 +282,25 @@ test('the docs of an Epic are read from the docs branch of this checkout when it
   assert.deepEqual([remote.docs.exists, remote.docs.spec], [false, null], 'without the branch here, GitHub is read as before');
 });
 
+// private-car-v1, PCAR-52: /ao-status PCAR-52 said "no AC in the SPEC yet" once docs PR #55 was merged and its branch
+// deleted, though develop had 44 AC. The SPEC of the base of the merged PR counts them; the documents of the stages
+// stay those of the docs branch, which /ao-spec and /ao-plan read.
+test('the docs of an Epic whose docs PR is merged and whose branch is deleted keep the SPEC of the base of that PR apart', async () => {
+  const merged = (isMerged) => (a) => {
+    a.github['/branches/feature%2FDEMO-11-spec'] = { $status: 404 };
+    const pr = structuredClone(a.github['/pulls/11']);
+    a.github['/pulls?direction=desc&sort=created&state=all'] = [{ ...pr, number: 11, head: { ...pr.head, ref: 'feature/DEMO-11-spec' }, base: { ref: 'develop' }, merged_at: isMerged ? '2026-12-12T09:00:00Z' : null }];
+    a.github['/contents/docs/specs/DEMO-11/spec.md?ref=develop'] = { name: 'spec.md', content: Buffer.from('# Spec\n\n- AC1: a\n- AC2: b\n').toString('base64') };
+  };
+  const { docs } = await gather('build', 'DEMO-11', { change: merged(true) });
+  assert.deepEqual([docs.exists, docs.spec, docs.design, docs.plan], [false, null, null, null], 'the documents of the stages are not read from develop');
+  assert.equal(docs.mergedSpec, '# Spec\n\n- AC1: a\n- AC2: b\n');
+  const open = await gather('build', 'DEMO-11', { change: merged(false) });
+  assert.equal(open.docs.mergedSpec, null, 'a docs PR not merged gives none');
+  const { docs: branch } = await gather('build', 'DEMO-11');
+  assert.equal(branch.mergedSpec, null, 'with its branch there, the SPEC is that of the branch, as before');
+});
+
 test('the children of an Epic come with their Sub-tasks, each with its role and effort labels (T17)', async () => {
   const labelled = (a) => {
     a.jira['/rest/api/3/search/jql?fields=summary,issuetype,status,labels,parent&jql=project = "DEMO" AND parent in ("DEMO-12")'].issues[1].fields.labels = ['ao-fe-dev', 'ao-effort-xhigh'];
