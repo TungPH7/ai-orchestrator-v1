@@ -15,7 +15,7 @@ test('a Java app runs through the Maven wrapper of the kit, with what follows --
 test('a JS app runs its script with the package manager of the project: pnpm by --filter, npm by --workspace', () => {
   assert.deepEqual(runPlan({ app: 'user', script: 'test', extra: ['product-card'], hasPom: false, manager: 'pnpm' }), {
     tool: 'pnpm',
-    args: ['--filter', './apps/user', 'run', 'test', '--', 'product-card'],
+    args: ['--filter', './apps/user', 'run', 'test', 'product-card'],
   });
   assert.deepEqual(runPlan({ app: 'admin', script: 'lint', extra: [], hasPom: false, manager: 'pnpm' }), { tool: 'pnpm', args: ['--filter', './apps/admin', 'run', 'lint'] });
   assert.deepEqual(runPlan({ app: 'web', script: 'test', extra: ['-t', 'AC3'], hasPom: false, manager: 'npm' }), {
@@ -24,6 +24,22 @@ test('a JS app runs its script with the package manager of the project: pnpm by 
   });
   // A project of one app at its root, as ao-green.
   assert.deepEqual(runPlan({ app: '.', script: 'test', extra: [], hasPom: false, manager: 'npm' }), { tool: 'npm', args: ['run', 'test'] });
+});
+
+// private-car-v1, PCAR-50, PCAR-54 and PCAR-91: pnpm 7 and later give everything after the name of the script to the
+// script, a -- too, so `run.mjs admin test -- route-form-schema` ran `vitest run -- route-form-schema` and every file of
+// the app, and Playwright ran all 550 tests. Checked with pnpm 9.15.0 and 11.8.0, the version the profiles pin: `pnpm run
+// s a b` gives the script ["a","b"], `pnpm run s -- a b` gives ["--","a","b"], with --filter or not. npm still needs --.
+test('pnpm gets the arguments for the tool right after the name of the script, with no -- that the tool would read', () => {
+  assert.deepEqual(runPlan({ app: 'admin', script: 'test', extra: ['language-tabs', 'confirm-dialog'], hasPom: false, manager: 'pnpm' }), {
+    tool: 'pnpm',
+    args: ['--filter', './apps/admin', 'run', 'test', 'language-tabs', 'confirm-dialog'],
+  });
+  assert.deepEqual(runPlan({ app: '.', script: 'test:e2e', extra: ['--project=admin', 'apps/admin/e2e/route-form.spec.ts', '--workers=2'], hasPom: false, manager: 'pnpm' }), {
+    tool: 'pnpm',
+    args: ['run', 'test:e2e', '--project=admin', 'apps/admin/e2e/route-form.spec.ts', '--workers=2'],
+  });
+  assert.deepEqual(runPlan({ app: '.', script: 'test', extra: ['-t', 'AC3'], hasPom: false, manager: 'npm' }), { tool: 'npm', args: ['run', 'test', '--', '-t', 'AC3'] }, 'npm keeps --');
 });
 
 test('an app or a script that is not a plain name is refused, so nothing reaches a shell', () => {
@@ -67,4 +83,22 @@ test('the summary keeps the counts of vitest, Playwright and Maven, and the firs
   const long = summarize(['FAIL x', ...Array.from({ length: 100 }, (_, i) => `line ${i}`)].join('\n'), { max: 10 });
   assert.equal(long.filter((line) => line.startsWith('line ')).length, 9, 'the failure is cut at max lines');
   assert.deepEqual(summarize('all quiet\n'), [], 'nothing to say: the caller says the exit code');
+});
+
+// private-car-v1, QA of PCAR-57: `run.mjs api test` exited 0 with 1990 tests and no failure, then printed "First failure:"
+// and 40 lines of Hibernate TRACE log, because the test value PAY-FAIL matched FAIL. An agent took it for a failed test.
+test('a run that exited 0 with no failure in the total of Maven prints no first failure, whatever its log holds', () => {
+  const output = [
+    '{"level":"TRACE","logger":"org.hibernate.orm.jdbc.bind","message":"binding parameter (2:VARCHAR) <- [PAY-FAIL]"}',
+    '[INFO] Tests run: 1990, Failures: 0, Errors: 0, Skipped: 0',
+    '[INFO] BUILD SUCCESS',
+  ].join('\n');
+  assert.deepEqual(summarize(output, { code: 0 }), ['[INFO] Tests run: 1990, Failures: 0, Errors: 0, Skipped: 0', '[INFO] BUILD SUCCESS']);
+  // The same output from a run that failed still shows where it failed.
+  assert.ok(summarize(output, { code: 1 }).includes('First failure:'));
+  // A total of Maven with a failure shows it even when the run exited 0, as with testFailureIgnore.
+  const ignored = ['[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0 <<< FAILURE! -- in com.x.ATest', '[ERROR] Tests run: 3, Failures: 1, Errors: 0, Skipped: 0', '[INFO] BUILD SUCCESS'].join('\n');
+  assert.ok(summarize(ignored, { code: 0 }).includes('First failure:'));
+  // A caller that gives no exit code keeps the summary as before.
+  assert.ok(summarize(output).includes('First failure:'));
 });
