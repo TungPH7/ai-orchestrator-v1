@@ -31,6 +31,16 @@ test('every action is pinned to a commit, and gitleaks and Semgrep to a version'
   assert.match(steps('sast'), /uvx "semgrep==\$\{SEMGREP_VERSION\}" scan --config p\/default --config p\/owasp-top-ten --severity ERROR --error/);
 });
 
+// private-car-v1 PR #66: the log said only "leaks found: 1", so neither be-dev nor the human knew which file, line or
+// rule, nor the fingerprint to add. --verbose prints them; --redact still hides the value.
+test('gitleaks prints the file, line, rule and fingerprint of each finding, and never its value', () => {
+  const scan = steps('secrets').split('\n').find((line) => line.trim().startsWith('./gitleaks git '));
+  assert.ok(scan, 'the scan step runs gitleaks git');
+  const flags = scan.trim().split(/\s+/);
+  for (const flag of ['--verbose', '--redact', '--no-banner']) assert.ok(flags.includes(flag), flag);
+  assert.ok(flags.includes('--exit-code') && flags[flags.indexOf('--exit-code') + 1] === '1', 'a finding fails the job');
+});
+
 test('build-test installs and runs the four scripts of the project with its package manager, and the coverage of changed lines on a PR', () => {
   const runs = workflow.jobs['build-test'].steps.map((step) => step.run).filter(Boolean);
   const at = (run) => runs.indexOf(run);
