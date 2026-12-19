@@ -19,7 +19,10 @@ const SPEC_NO_SCREENS = '# Spec: Dọn dữ liệu giỏ hàng cũ\n\n## Objecti
 const WITH_NFR = SPEC.replace('## Open Questions', '### Non-functional requirements\n\n- Hiệu năng: dưới 200 ms.\n\n## Open Questions');
 const ASKING = SPEC.replace('Không có.', '1. **Q1 — Xóa hết giỏ:** có cần nút xóa tất cả không?\n2. **Q2 — Hoàn tác:** có cho hoàn tác không?');
 const DESIGN = '# Design: Xóa sản phẩm\n\n## Screens\n\n- S1\n\n## Open Questions\n\nKhông còn câu hỏi mở.\n';
-const PLAN = '# Plan: Xóa sản phẩm khỏi giỏ hàng\n\n## Task List\n\n- [ ] Story: Xóa một dòng · be-dev, fe-dev (Sub-task)\n\n## Open Questions\n\n- Không có.\n';
+const PLAN = '# Plan: Xóa sản phẩm khỏi giỏ hàng\n\n## Task List\n\n### Phase 1: Giỏ hàng\n\n- [ ] Story 1: Xóa một dòng · be-dev, fe-dev (Sub-task)\n- [ ] Task 2: Dọn giỏ cũ · be-dev · effort xhigh: xóa dữ liệu\n\n### Checkpoint: Giỏ hàng\n\n- [ ] E2E xanh.\n\n## Open Questions\n\n- Không có.\n';
+// The two items ba makes from the Task List of PLAN, named as their lines.
+const DEMO_21 = { key: 'DEMO-21', summary: 'Xóa một dòng', workType: 'story', state: 'new', effort: null, blockedBy: [], subtasks: [] };
+const DEMO_24 = { key: 'DEMO-24', summary: 'Dọn giỏ cũ', workType: 'task', state: 'new', effort: 'xhigh', blockedBy: [], subtasks: [] };
 
 // The facts of Epic DEMO-20 in `state`, shaped as gatherFacts gives them, after `change`.
 function epicFacts(state, change = {}) {
@@ -154,14 +157,14 @@ test('/ao-plan: sa writes the plan and pushes it to the docs PR, then ba creates
   const asked = decide('plan', planning({ plan: PLAN.replace('- Không có.', '- Q1: cache giỏ hàng ở đâu?') }));
   assert.deepEqual([asked.go, asked.asker], [false, 'sa']);
 
-  const children = [{ key: 'DEMO-21', state: 'new', effort: null }, { key: 'DEMO-24', state: 'new', effort: 'xhigh' }];
+  const children = [DEMO_21, DEMO_24];
   const done = decide('plan', planning({ plan: PLAN }, { children }));
   assert.equal(done.go, false);
   assert.equal(done.reason, 'the plan and the 2 items of DEMO-20 are done; 1 of them have an effort label. They wait for you at gate ② plan-approval');
   assert.match(done.next, /click Approve plan on DEMO-20, then \/ao-plan DEMO-20 again/);
   // C2 spec section 4: the dispatcher reads what a stop waits for.
   assert.equal(done.waits, 'you');
-  assert.match(decide('plan', planning({ plan: PLAN }, { children: children.slice(0, 1) })).reason, /none has an effort label/);
+  assert.match(decide('plan', planning({ plan: PLAN }, { children: [DEMO_21, { ...DEMO_24, effort: null }] })).reason, /none has an effort label/);
 });
 
 // dev-workflow T17, Epic DEMO-20: nobody set the Status of the SPEC and design after gate ①, and the stop before gate ②
@@ -170,8 +173,61 @@ test('/ao-plan: sa marks the SPEC and design approved on the day of gate ①, an
   const planning = (docs, item) => epicFacts('planning', { docs: { spec: WITH_NFR, design: DESIGN, pr: openPr(), ...docs }, item });
   const gated = decide('plan', planning({}, { gates: { 'spec-approval': Date.parse('2026-11-01T08:58:53Z'), 'plan-approval': null } }));
   assert.match(gated.runs[0].prompt, /set the Status line of docs\/specs\/DEMO-20\/spec\.md and design\.md, where there is one, to Approved 2026-11-01/);
-  const story = { key: 'DEMO-21', state: 'new', effort: null, subtasks: [{ key: 'DEMO-22', effort: 'xhigh' }, { key: 'DEMO-23', effort: null }] };
-  assert.equal(decide('plan', planning({ plan: PLAN }, { children: [story] })).reason, 'the plan and the 3 items of DEMO-20 are done; 1 of them have an effort label. They wait for you at gate ② plan-approval');
+  const story = { ...DEMO_21, subtasks: [{ key: 'DEMO-22', effort: 'xhigh' }, { key: 'DEMO-23', effort: null }] };
+  assert.equal(decide('plan', planning({ plan: PLAN }, { children: [story, { ...DEMO_24, effort: null }] })).reason, 'the plan and the 4 items of DEMO-20 are done; 1 of them have an effort label. They wait for you at gate ② plan-approval');
+});
+
+// private-car-v1, plan of PCAR-52: ba stopped on max-turns after 42 items, with no Blocks link and no comment of their
+// keys, and /ao-plan said the items were done and waited at gate ②. Items named unlike their lines (item 21 of the kit
+// inbox) left review without their part of the plan.
+const planRuns = (...runs) => ({ key: 'DEMO-20', runs: runs.map((r, i) => ({ n: i + 1, command: 'plan', effort: 'high', checkout: CHECKOUT, ...r })) });
+const itemsRun = (more) => ({ role: 'ba', purpose: 'plan-items', ...more });
+const planning = (children, run, more = {}) => epicFacts('planning', { docs: { spec: WITH_NFR, design: DESIGN, pr: openPr(), plan: PLAN }, item: { children, keysCommented: children.map(({ key }) => key), ...more }, run });
+
+test('/ao-plan: ba creates the items with the count of items and links it starts from', () => {
+  const [items] = decide('plan', planning([], null)).runs;
+  assert.deepEqual([items.purpose, items.before], ['plan-items', { items: 0, links: 0 }]);
+});
+
+test('/ao-plan: a run of ba that stopped on max-turns goes on in its session while it makes items or links, at most twice', () => {
+  const half = [DEMO_21];
+  const cut = planRuns(itemsRun({ outcome: 'max-turns', session: 's1', before: { items: 0, links: 0 } }));
+  const goOn = decide('plan', planning(half, cut));
+  assert.equal(goOn.go, true);
+  const [again] = goOn.runs;
+  assert.deepEqual([again.role, again.purpose, again.resume, again.before], ['ba', 'plan-items', 's1', { items: 1, links: 0 }]);
+  assert.equal(again.prompt, `${resumePrompt('DEMO-20', 'ba')}\n\nYour run stopped at its turn limit before stage plan was done. Still to do:\n- the Task List has 2 items and the Epic 1 Stories and Tasks: no item for "Dọn giỏ cũ"`);
+
+  // A run that went on and made nothing: it would loop.
+  const idle = planRuns(itemsRun({ outcome: 'max-turns', session: 's1', before: { items: 0, links: 0 } }), itemsRun({ outcome: 'max-turns', session: 's1', resumed: true, before: { items: 1, links: 0 } }));
+  const stuck = decide('plan', planning(half, idle));
+  assert.deepEqual([stuck.go, stuck.waits], [false, 'you']);
+  assert.equal(stuck.reason, 'ba stopped on max-turns before the items of DEMO-20 were done, and made no item or link in its last run: the Task List has 2 items and the Epic 1 Stories and Tasks: no item for "Dọn giỏ cũ"');
+  assert.match(stuck.next, /^Read \.ai\/runs\/DEMO-20\/last\.md/);
+
+  // Twice gone on already: the limit stays a net against a loop.
+  const thrice = planRuns(
+    itemsRun({ outcome: 'max-turns', session: 's1', before: { items: 0, links: 0 } }),
+    itemsRun({ outcome: 'max-turns', session: 's1', resumed: true, before: { items: 0, links: 0 } }),
+    itemsRun({ outcome: 'max-turns', session: 's1', resumed: true, before: { items: 0, links: 0 } }),
+  );
+  assert.equal(decide('plan', planning(half, thrice)).reason, 'ba stopped on max-turns 3 times before the items of DEMO-20 were done: the Task List has 2 items and the Epic 1 Stories and Tasks: no item for "Dọn giỏ cũ"');
+
+  // Done in the end, though on max-turns: gate ②, not a failure of ba.
+  const twice = planRuns(itemsRun({ outcome: 'max-turns', session: 's1' }), itemsRun({ outcome: 'max-turns', session: 's1', resumed: true }));
+  assert.match(decide('plan', planning([DEMO_21, DEMO_24], twice)).reason, /They wait for you at gate ② plan-approval/);
+  // Answers still go to the run that asked.
+  assert.equal(decide('plan', planning(half, cut), { answers: 'Có.' }).runs[0].prompt, answersPrompt('DEMO-20', 'Có.', { pr: 14, role: 'ba' }));
+});
+
+test('/ao-plan stops before gate ② with what ba left undone: an item, a name, a link or the comment of the keys', () => {
+  const done = planRuns(itemsRun({ outcome: 'done', session: 's1' }));
+  const renamed = decide('plan', planning([DEMO_21, { ...DEMO_24, summary: 'Dọn các giỏ cũ' }], done));
+  assert.deepEqual([renamed.go, renamed.waits], [false, 'you']);
+  assert.equal(renamed.reason, 'ba has not finished the items of DEMO-20: the Task List has 2 items and the Epic 2 Stories and Tasks: no item for "Dọn giỏ cũ"; DEMO-24 "Dọn các giỏ cũ" is named unlike every line of the Task List: name each item as the title of its line, which review reads its part of the plan by');
+  assert.equal(renamed.next, 'Comment "Cần ba:" on DEMO-20 with what is left (your session may write it), then /ao-plan DEMO-20: ba finishes the items before gate ②');
+  const silent = decide('plan', planning([DEMO_21, DEMO_24], done, { keysCommented: ['DEMO-21'] }));
+  assert.equal(silent.reason, 'ba has not finished the items of DEMO-20: the keys of DEMO-24 are not in a comment of ba on DEMO-20');
 });
 
 test('/ao-plan stops before gate ①, without an open docs PR, or on an item that is not an Epic', () => {
@@ -297,7 +353,7 @@ test('/ao-status of an Epic: the cost per AC, with runs of unknown cost counted 
 // C1 spec section 5: at gate ②, the new libraries of the plan, to check with dep-check before you approve them.
 test('/ao-plan at gate ② names the new libraries of the plan', () => {
   const withLibraries = PLAN.replace('## Open Questions', '## New Libraries\n\n- npm argon2@0.44.0: băm mật khẩu\n- maven org.mapstruct:mapstruct@1.6.3: map DTO\n\n## Open Questions');
-  const children = [{ key: 'DEMO-21', state: 'new', effort: null }];
+  const children = [DEMO_21, DEMO_24];
   const decision = decide('plan', epicFacts('planning', { docs: { pr: openPr(), plan: withLibraries }, item: { children } }));
   assert.match(decision.reason, /gate ② plan-approval/);
   assert.ok(decision.lines.includes('New libraries of the plan: npm argon2@0.44.0, maven org.mapstruct:mapstruct@1.6.3. Check each before you approve: node .ai-orchestrator/scripts/dep-check.mjs <npm|maven> <name>@<version> --dry-run'));

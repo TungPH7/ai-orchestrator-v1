@@ -168,6 +168,17 @@ test('sa sorts each item into a Story or a Task, and the reviewer takes a Task w
   assert.match(reviewer, /\*\*High:\*\* .+; a Task that changes the UI or a public API, with no `· task:` reason on its line in the plan\./);
 });
 
+// private-car-v1, plan of PCAR-52 (item 21 of the kit inbox): ba named 12 items unlike their lines of the Task List,
+// so review found no part of the plan for them, and nothing told it that a Blocks link never joins a Sub-task.
+test('ba names each item as its line of the Task List, and links Stories and Tasks only', () => {
+  const text = renderAgent('ba', sources);
+  assert.match(text, /Name each item exactly as the title of its line in the Task List/);
+  assert.match(text, /without "Task 3:" or "Story 4:" before it, and without what follows ` · ` or ` \(`/);
+  assert.match(text, /A Blocks link joins two Stories or Tasks, never a Sub-task/);
+  assert.match(text, /a Story waits for every dependency of all its Sub-tasks/);
+  assert.match(text, /`\/ao-plan` checks it before gate ②/);
+});
+
 test('renderAll gives the eleven agents and the rules file, by path under .claude/', () => {
   assert.deepEqual([...renderAll(sources).keys()].sort(), [
     ...Object.keys(sources.roster.roles).map((r) => `agents/${r}.md`),
