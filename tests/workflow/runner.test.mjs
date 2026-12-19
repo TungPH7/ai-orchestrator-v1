@@ -741,3 +741,39 @@ test('after may stop the command with a reason, once the run is on record with i
   assert.equal(decision.reason, 'seo changed apps/user/x.ts, outside docs/specs/: ao-step committed nothing');
   assert.deepEqual(made.at(-1).notes, ['ux changed a file']);
 });
+
+// /ao-run PCAR-52 of private-car-v1: "4 lanes are open (…), the most runs.lanes_max allows" stopped /ao-build PCAR-58 as
+// a fix, so the dispatcher never started it again once a lane was free. A checkout that waits for another item's lane
+// is a stop that waits for an item; any other checkout that fails is still a fix.
+test('a checkout refused because the lanes are full waits for an item; another refused checkout is a fix', async () => {
+  const store = { readState: () => null, writeState: () => {}, writeLast: () => {} };
+  const decide = () => ({ go: true, runs: [{ role: 'be-dev', key: 'DEMO-21', effort: 'high', purpose: 'build', prompt: 'x', checkout: { branch: 'develop', pull: true } }], lines: [] });
+  const go = (answer) => runGo({ command: 'build', arg: 'DEMO-21', options, gather: async () => ({ command: 'build', item: { key: 'DEMO-21' }, pr: null, docs: null }), decide, agent: () => assert.fail('no agent'), git: async () => answer, dispatch: async () => {}, store, sleep: async () => {}, now: () => 0 });
+  const full = await go({ ok: false, waits: 'item', reason: '4 lanes are open (DEMO-1, DEMO-2, DEMO-3, DEMO-4), the most runs.lanes_max allows: DEMO-21 waits until the PR of one is merged or closed' });
+  assert.deepEqual([full.decision.go, full.decision.waits], [false, 'item']);
+  assert.match(full.decision.reason, /^4 lanes are open/);
+  const broken = await go({ ok: false, reason: 'git fetch failed: no network' });
+  assert.deepEqual([broken.decision.waits, broken.decision.reason], ['fix', 'git fetch failed: no network']);
+});
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-13): Claude Code could not use the subscription ("a payment is past due"),
+// two qa runs of 1 turn and 0 USD were counted as agent failures, and /ao-qa stayed stopped once it was paid. Such a
+// run is on record as environment, is no failure of the agent, and stops as a usage limit does.
+test('a run Claude Code could not make for the subscription stops like a usage limit and is no failure', async () => {
+  const states = {};
+  const store = { readState: (k) => states[k] ?? null, writeState: (k, s) => (states[k] = s), writeLast: () => {} };
+  const decide = () => ({ go: true, runs: [{ role: 'qa', key: 'DEMO-21', effort: 'high', purpose: 'qa', prompt: 'x' }], lines: [] });
+  const text = "Claude Code can't use your Claude subscription, usually because a payment is past due.";
+  const agent = async () => ({
+    stopped: false,
+    lines: [
+      JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', model: 'claude-opus-5-5' }),
+      JSON.stringify({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, duration_ms: 900, total_cost_usd: 0, permission_denials: [], session_id: 's1', result: text }),
+    ],
+  });
+  const { decision, made } = await runGo({ command: 'qa', arg: 'DEMO-21', options, gather: async () => ({ command: 'qa', item: { key: 'DEMO-21' }, pr: null, docs: null }), decide, agent, git: async () => ({ ok: true }), dispatch: async () => {}, store, sleep: async () => {}, now: () => 0 });
+  assert.deepEqual(made.map(({ outcome }) => outcome), ['environment']);
+  assert.equal(decision.waits, 'usage');
+  assert.match(decision.reason, /^qa could not run: Claude Code can't use your Claude subscription/);
+  assert.match(decision.reason, /run the same command again/);
+});

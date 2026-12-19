@@ -110,7 +110,10 @@ test('/ao-build stops: not Ready, a dependency not merged, the docs PR not merge
   const cases = [
     [storyFacts({ item: { state: 'new', status: 'New' } }), /is New, not Ready/, /refined/],
     [storyFacts({ item: { state: 'in-progress', status: 'In Progress' } }), /has no ledger/, /\/ao-build DEMO-21/],
-    [storyFacts({ dependenciesMerged: false, item: { blockedBy: ['DEMO-19'] } }), /depends on \(DEMO-19\) is not merged/, /\/ao-status DEMO-19/],
+    [storyFacts({ dependenciesMerged: false, unmergedDependencies: ['DEMO-19'], item: { blockedBy: ['DEMO-19'] } }), /^DEMO-19 is not merged yet \(of DEMO-19, which DEMO-21 depends on\)$/, /^\/ao-status DEMO-19$/],
+    // /ao-run PCAR-52 of private-car-v1 (2026-12-14): the stop named the first link, merged long ago, not the one that held.
+    [storyFacts({ dependenciesMerged: false, unmergedDependencies: ['DEMO-19'], item: { blockedBy: ['DEMO-17', 'DEMO-18', 'DEMO-19'] } }), /^DEMO-19 is not merged yet \(of DEMO-17, DEMO-18, DEMO-19, which DEMO-21 depends on\)$/, /^\/ao-status DEMO-19$/],
+    [storyFacts({ dependenciesMerged: false, unmergedDependencies: ['DEMO-18', 'DEMO-19'], item: { blockedBy: ['DEMO-17', 'DEMO-18', 'DEMO-19'] } }), /^DEMO-18, DEMO-19 are not merged yet/, /^\/ao-status DEMO-18$/],
     [storyFacts({ docs: { branch: 'feature/DEMO-20-spec', exists: true, pr: { number: 14, state: 'open', merged: false } } }), /docs PR of Epic DEMO-20 is not merged/, /\/ao-plan DEMO-20/],
     [storyFacts({ item: { subtasks: [sub('DEMO-22', 'be-dev', { roles: [], role: null, labels: [] })] } }), /DEMO-22 has no role label: \/ao-build does not guess/, /label it ao-<role>/],
     [storyFacts({ item: { subtasks: [], roles: ['be-dev', 'fe-dev'], role: 'be-dev' } }), /DEMO-21 has 2 role labels/, /label it/],

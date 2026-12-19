@@ -210,3 +210,17 @@ test('ops-task holds for a Task with the label ao-ops, no branch and no PR; bran
   assert.deepEqual(await holds(ops(), ['ops-task'], { change: withPr }), [], 'an item with a PR has code');
   assert.deepEqual(await holds(ops({ type: 'Story' }), ['branch-created'], { change: noRefs }), [], 'branch-created skips only an ops Task');
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-14): "an item PCAR-59 depends on (PCAR-55, PCAR-56, PCAR-57) is not merged
+// yet / Next: /ao-status PCAR-55", while PCAR-55 and PCAR-56 were merged and PCAR-57 held it. The guard gives the keys
+// that are not merged, in the order of the links.
+test('dependencies-merged gives the keys not merged yet', async () => {
+  const found = {};
+  const copy = structuredClone(answers);
+  const met = await githubGuards(recordedClient(copy), { item: item('DEMO-15', { blockedBy: ['DEMO-11', 'DEMO-12', 'DEMO-13'] }), needed: ['dependencies-merged'], contract, mapping, found });
+  assert.deepEqual(met, []);
+  assert.deepEqual(found.unmerged, ['DEMO-12', 'DEMO-13']);
+  const none = {};
+  await githubGuards(recordedClient(structuredClone(answers)), { item: item('DEMO-15', { blockedBy: ['DEMO-11'] }), needed: ['dependencies-merged'], contract, mapping, found: none });
+  assert.deepEqual(none.unmerged, []);
+});

@@ -198,3 +198,15 @@ test('the fixtures of this module hold no token, email address or path of a real
     }
   }
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-13): an error of Claude Code itself, before the agent did anything (no cost),
+// is the environment: the subscription, the login, the network. An error after work, or any other text, stays an error.
+test('an error of Claude Code that cost nothing, for the subscription, the login or the network, is the environment', () => {
+  const result = (text, cost = 0, more = {}) => [JSON.stringify({ type: 'result', subtype: 'success', is_error: true, num_turns: 1, duration_ms: 500, total_cost_usd: cost, permission_denials: [], session_id: 's1', result: text, ...more })];
+  for (const text of ["Claude Code can't use your Claude subscription, usually because a payment is past due.", 'Invalid API key · Please run /login', 'OAuth token has expired. Please run /login', 'API Error: Connection error.', 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}']) {
+    assert.equal(readRun(result(text)).outcome, 'environment', text);
+  }
+  assert.equal(readRun(result('Invalid API key · Please run /login', 1.2)).outcome, 'error', 'a run that already cost something is an error');
+  assert.equal(readRun(result('The tests failed and I could not fix them.')).outcome, 'error');
+  assert.equal(readRun(result("You've hit your 5-hour limit · resets 1:40am")).outcome, 'usage-limit');
+});

@@ -1226,7 +1226,7 @@ const END = {
   done: (scope) => `every item of ${scope} is done, or waits only for Complete`,
   idle: (scope, { idleHours }) => `nothing of ${scope} could start for ${idleHours} hours`,
   budget: (scope, { budget, spent }) => `the runs it started cost ${spent.toFixed(2)} USD, and its budget is ${budget} USD`,
-  usage: () => 'an agent hit the usage limit: run /ao-run again after it resets',
+  usage: () => 'an agent hit the usage limit, or Claude Code could not run it (the subscription, the login, the network): run /ao-run again once it can',
   stop: () => '/ao-run --stop asked it to end',
   board: (scope, { error }) => `the board could not be read ${BOARD_TRIES} times in a row (${error}): check the network and the tokens, then run /ao-run again`,
 };
