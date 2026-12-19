@@ -128,6 +128,46 @@ test('a request run that stopped goes on in its session with its request, so it 
   assert.deepEqual([run.resume, run.request], ['s1', T1]);
 });
 
+// private-car-v1, PCAR-97 (kit inbox 47): be-dev opened PR #65, then asked sa on the Task to add a limit to NFR13 and to
+// the plan. /ao-request ran sa on develop, on Jira only, so sa could only paste its text into a comment, and the PR still
+// needed an /ao-fix for the documents; again with ux on the Bugs PCAR-99 and PCAR-100, on their bugfix branches.
+const openPr = { number: 31, state: 'open', merged: false, draft: true, headRef: 'feature/DEMO-21-xoa-mot-dong', base: 'develop', ci, reports: {} };
+
+test('a request to ba, ux or sa on an item whose own PR is open runs on the branch of the PR, in its lane, and pushes there', () => {
+  for (const role of ['ba', 'ux', 'sa']) {
+    const [run] = decide('request', { ...storyFacts([request(role, T1)]), pr: openPr }).runs;
+    assert.deepEqual(run.checkout, { branch: openPr.headRef, pull: true }, role);
+    assert.equal(run.lane, true, role);
+    assert.equal(run.story, undefined, role);
+    assert.equal(run.prompt, PURPOSES.request({ key: 'DEMO-21', role, from: 'fe-dev', at: T1, branch: openPr.headRef, pr: 31, item: 'DEMO-21', requested: true }), role);
+    assert.match(run.prompt, /The branch feature\/DEMO-21-xoa-mot-dong of DEMO-21 is checked out and up to date with origin, with its PR #31 open: change only documents there, such as those in docs\/specs\/, commit, and push the branch, so PR #31 shows it\./);
+    assert.match(run.prompt, /Change no code: when the code of PR #31 has to change for it too, say what in your comment, for \/ao-fix 31\./);
+    assert.doesNotMatch(run.prompt, /commit nothing|go on after you/);
+  }
+});
+
+test("a request on a Sub-task runs on the branch of its Story's open PR, in the lane of the Story", () => {
+  const facts = storyFacts([request('ux', T1)], { key: 'DEMO-22', type: 'Sub-task', workType: 'sub-task', parent: { key: 'DEMO-21', type: 'Story', status: 'In Progress' } });
+  const [run] = decide('request', { ...facts, pr: openPr }).runs;
+  assert.deepEqual([run.key, run.story, run.lane], ['DEMO-22', 'DEMO-21', true]);
+  assert.match(run.prompt, /asked you on DEMO-22 .* The branch feature\/DEMO-21-xoa-mot-dong of DEMO-21 is checked out/);
+});
+
+test('with no open PR of its own, or a merged one, or a request to security, the request still runs from develop, on Jira only', () => {
+  const merged = { ...openPr, state: 'closed', merged: true };
+  const [after] = decide('request', { ...storyFacts([request('sa', T1)]), pr: merged }).runs;
+  assert.deepEqual([after.checkout, after.lane], [{ branch: 'develop', pull: true }, undefined]);
+  const [security] = decide('request', { ...storyFacts([request('security', T1)]), pr: openPr }).runs;
+  assert.deepEqual([security.checkout, security.lane], [{ branch: 'develop', pull: true }, undefined]);
+});
+
+test('a request run on the branch of a PR that stopped goes on there, in the same lane', () => {
+  const facts = { ...storyFacts([request('ux', T1)], { key: 'DEMO-22', type: 'Sub-task', workType: 'sub-task', parent: { key: 'DEMO-21', type: 'Story', status: 'In Progress' } }), pr: openPr };
+  facts.run = { key: 'DEMO-22', runs: [{ n: 1, command: 'request', role: 'ux', purpose: 'request', outcome: 'usage-limit', session: 's1', effort: 'high', request: T1, checkout: { branch: openPr.headRef, pull: true }, lane: true, story: 'DEMO-21' }] };
+  const [run] = decide('request', facts).runs;
+  assert.deepEqual([run.resume, run.lane, run.story, run.checkout], ['s1', true, 'DEMO-21', { branch: openPr.headRef, pull: true }]);
+});
+
 // C1 spec section 5: security looks at a library dep-check found suspicious, at high, not at the max of its reviews.
 test('/ao-request runs a request to security, about a library, at high', () => {
   const [run] = decide('request', storyFacts([request('security', T1, 'fe-dev', 'left-pad@1.3.0: license WTFPL')])).runs;

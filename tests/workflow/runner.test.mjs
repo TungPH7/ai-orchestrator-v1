@@ -116,6 +116,18 @@ test('--go makes the runs one after another, deciding again after each, until th
   assert.deepEqual(h.checkoutRuns.map((r) => `${r.role} ${r.key} ${r.purpose}`), ['ba DEMO-20 spec-write', 'ux DEMO-20 design', 'sa DEMO-20 spec-nfr', 'ba DEMO-20 docs-pr']);
 });
 
+// kit inbox 47: a request run on the branch of a PR works in the lane of its item. Its record keeps lane and story, so
+// the work it put aside is looked for in that lane, and the run that goes on in its session works there too.
+test('the record of a run keeps lane and story', async () => {
+  const world = { run: null };
+  const h = harness(world, {});
+  let decided = 0;
+  const asked = { role: 'ux', key: 'DEMO-22', purpose: 'request', effort: 'high', prompt: 'p', checkout: { branch: 'feature/DEMO-21-x', pull: true }, lane: true, story: 'DEMO-21', request: 1 };
+  const decide = () => (decided++ === 0 ? { go: true, runs: [asked] } : { go: false, reason: 'done', next: '' });
+  await h.run({ gather: async () => ({ item: { key: 'DEMO-22' } }), decide });
+  assert.deepEqual([world.run.runs[0].lane, world.run.runs[0].story], [true, 'DEMO-21']);
+});
+
 test('state.json is written when a run starts and after it ends, before the next one starts', async () => {
   const { world, gather } = specWorld();
   const h = harness(world, SPEC_EFFECTS);
@@ -614,6 +626,9 @@ test('/ao-review and /ao-fix start only on a protected branch; a command that en
   assert.equal(homeBranch('fix', { pr: { state: 'closed', base: 'develop' } }, branches), null);
   assert.equal(homeBranch('review', { pr: { state: 'open', base: 'feature/DEMO-20-x' } }, branches), null);
   assert.equal(homeBranch('plan', open, branches), null);
+  // A request to ba, ux or sa on an item with an open PR runs on its branch (kit inbox 47): the checkout goes back too.
+  assert.equal(homeBranch('request', open, branches), 'develop');
+  assert.equal(homeBranch('request', { pr: null }, branches), null, 'a request on an Epic keeps its docs branch');
   assert.equal(homeBranch('build', undefined, branches), null);
 });
 

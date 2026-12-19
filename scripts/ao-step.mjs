@@ -178,10 +178,11 @@ export function checkoutStop(command, branch, protectedBranches) {
 }
 
 // The branch the checkout goes back to when a command ends: the base of the item's open PR, so the next /ao-review or
-// /ao-fix starts on approved code. A build whose PR is not open yet stays on its branch, where the next run goes on.
+// /ao-fix starts on approved code. A build whose PR is not open yet stays on its branch, where the next run goes on. A
+// request to ba, ux or sa on an item with an open PR runs on its branch (private-car-v1, PCAR-97), so it goes back too.
 export function homeBranch(command, facts, protectedBranches) {
   const pr = facts?.pr;
-  if (!['build', 'review', 'fix'].includes(command) || pr?.state !== 'open') return null;
+  if (!['build', 'review', 'fix', 'request'].includes(command) || pr?.state !== 'open') return null;
   return isProtected(pr.base, protectedBranches) ? pr.base : null;
 }
 

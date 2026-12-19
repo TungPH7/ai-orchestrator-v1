@@ -7,6 +7,7 @@ import { readGates } from '../../lib/quality/gates.mjs';
 import { readMapping } from '../../lib/tracker/mapping.mjs';
 import { PURPOSES, resumePrompt } from '../../lib/workflow/prompts.mjs';
 import { appRolesOf, decideStep, nextCommand, noteKey } from '../../lib/workflow/steps.mjs';
+import { formatDecision } from '../../lib/workflow/runner.mjs';
 import { CONTRACT_DIR, ROOT } from '../helpers/kit.mjs';
 
 const contract = readContract(CONTRACT_DIR);
@@ -609,6 +610,17 @@ test('/ao-review of an item that skips review posts its trace, with the critical
   assert.equal(decide('review', skipping({ skipOnHead: 'DEMO-21', changesRequested: true })).then.command, 'fix');
   assert.deepEqual(decide('fix', skipping()).runs.map(({ action }) => action), ['review-skip']);
   assert.equal(decide('fix', skipping({ skipOnHead: 'DEMO-21' })).waits, 'you');
+});
+
+// private-car-v1, PCAR-97 PR #65 (kit inbox 48): with review.default off, the dry run of /ao-fix listed a reviewer and a
+// security run when the fix is pushed, which never came: after the fix the kit only posts the trace of the skip.
+test('/ao-fix of an item that skips review forecasts the trace of the skip, not reviewer and security', () => {
+  const skipping = prFacts('fix', { changesRequested: true }, { item: { review: { skip: true, why: 'default' } } });
+  const decision = decide('fix', skipping);
+  assert.deepEqual(decision.runs.map(({ role, purpose, action }) => action ?? `${role} ${purpose}`), ['fe-dev fix', 'review-skip']);
+  assert.match(formatDecision(decision), /\n2\. review skipped \(the project default, review\.default: off in project\.yaml\): ao-step posts its trace on the new head, when the fix is pushed and CI is green$/);
+  assert.doesNotMatch(formatDecision(decision), /reviewer|security/);
+  assert.deepEqual(decide('fix', prFacts('fix', { changesRequested: true })).runs.map(({ role, purpose }) => `${role} ${purpose}`), ['fe-dev fix', 'reviewer review', 'security review'], 'an item that is reviewed keeps its forecast');
 });
 
 test('an item that skips review goes on from its draft PR to /ao-review: no wait for a preview (spec 3.4)', () => {

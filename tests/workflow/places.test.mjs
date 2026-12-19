@@ -137,6 +137,16 @@ test('a lane with changes not committed is not moved', (t) => {
   assert.match(done.reason, /changes not committed \(1 files\)/);
 });
 
+// private-car-v1, PCAR-97 (kit inbox 47): a request to ba, ux or sa on an item whose own PR is open works on the branch
+// of that PR, which the lane of the item holds: git keeps a branch to one worktree.
+test('a run of /ao-request with lane: true works in the lane of its item, a Sub-task in that of its Story', () => {
+  const request = { worktrees: true, command: 'request' };
+  assert.equal(laneOf({ role: 'sa', key: 'SHOP-97', purpose: 'request', lane: true }, request), 'SHOP-97');
+  assert.equal(laneOf({ role: 'ux', key: 'SHOP-22', story: 'SHOP-21', purpose: 'request', lane: true }, request), 'SHOP-21');
+  assert.equal(laneOf({ role: 'sa', key: 'SHOP-97', purpose: 'request' }, request), null, 'a request on Jira only stays in the project folder');
+  assert.equal(laneOf({ role: 'sa', key: 'SHOP-97', purpose: 'request', lane: true }, { worktrees: false, command: 'request' }), null);
+});
+
 // Review of shop PR #78 (Medium): an ops Task has no branch, so its lane was never pruned, and three of them would hold
 // every lane of runs.lanes_max. Its run takes no lane.
 test('a run with lane: false, as the build of an ops Task, works in the project folder', () => {
