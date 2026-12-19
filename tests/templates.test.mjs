@@ -240,7 +240,7 @@ test('design.md draws the flow in Mermaid, and its example has one ASCII screen 
 // dev-workflow spec 2.4, 2.5, 2.6.
 test('the plan names the roles and the level of each item, and the effort of a hard one, in the template and its example', () => {
   const list = section('plan.md', 'Task List');
-  assert.match(list, /^- \[ \] <KEY>: <Story or Task title> · <roles> · level <light \| standard \| heavy>: <reason, unless standard> · effort <xhigh \| max>: <reason, only for a hard item> · seo: <S codes of the section ## SEO it touches> · review: <skip \| on, only where you asked>$/m);
+  assert.match(list, /^- \[ \] <KEY>: <Story or Task title> · <roles> · level <light \| standard \| heavy>: <reason, unless standard> · effort <xhigh \| max>: <reason, only for a hard item> · seo: <S codes of the section ## SEO it touches> · review: <skip \| on, only where you asked> · task: <why it is no Story, only for a Task that changes the UI or a public API>$/m);
   // SPEC-review-per-item.md section 2: ba turns "review:" into ao-review-skip or ao-review-on.
   assert.match(read('plan.md').replace(/\s+/g, ' '), /an item without it follows review\.default of project\.yaml/);
   // C1 spec 6.6: ba turns "seo:" into the label ao-seo; an item without it has no SEO part.
@@ -250,6 +250,18 @@ test('the plan names the roles and the level of each item, and the effort of a h
   assert.match(example, /^- \[ \] DEMO-12: .+ · be-dev, fe-dev \(Sub-task\) · level heavy: .+ · effort xhigh: .+$/m);
   assert.match(example, /^- \[ \] DEMO-11: .+ · be-dev · level heavy: .+$/m);
   assert.match(example, /^- \[ \] DEMO-15: .+ · be-dev · level standard$/m);
+});
+
+// private-car-v1, review after merge of Epic PCAR-8: seven Tasks that changed the UI or a public API went to Done, and
+// only the reviewer knew the rule. The plan sorts each item by the question of docs/sdlc.md, and a Task that changes the
+// UI or a public API anyway, as the design system of an app, says why on its line.
+test('the plan sorts each item into a Story or a Task, and a Task that changes the UI or a public API says why', () => {
+  const text = read('plan.md').replace(/\s+/g, ' ');
+  assert.match(text, /Story or Task: can the end user see or check the result of the item\? Yes is a Story, no is a Task \(docs\/sdlc\.md\)\./);
+  assert.match(text, /A Task that changes the UI or a public API anyway, as the design system of an app does, ends its line with "task:" and why it is no Story/);
+  assert.match(text, /a Task fe-dev "Design system của <app>" with "task: nền dùng chung cho <the screen codes of the app>"/);
+  const example = read('plan.md').split('## Example')[1];
+  assert.match(example, /^- \[ \] DEMO-16: Design system của web · fe-dev · level standard · task: nền dùng chung cho USR-\*$/m);
 });
 
 test('an ADR of an Epic is Proposed with its plan and takes effect at gate ②; a security review of the new part has a Scope line', () => {

@@ -155,6 +155,19 @@ test('both dev agents write test data that does not look like a secret, and leav
   }
 });
 
+// private-car-v1, review after merge of Epic PCAR-8: seven Tasks that changed the UI or a public API went to Done with
+// review.default off, since only the reviewer knew the rule; and the kit made sa plan a Task "Design system của <app>",
+// which the reviewer would take for a Story in disguise.
+test('sa sorts each item into a Story or a Task, and the reviewer takes a Task whose plan line says why as no finding', () => {
+  const sa = renderAgent('sa', sources);
+  assert.match(sa, /Make each item a Story or a Task by one question: can the end user see or check its result\? Yes is a Story, no is a Task\./);
+  assert.match(sa, /ends its line with `· task:` and why it is no Story, such as `· task: nền dùng chung cho USR-\*`/);
+  assert.match(sa, /a Task `fe-dev` "Design system của <app>" with `· task: nền dùng chung cho` the screen codes of that app/);
+  const reviewer = renderAgent('reviewer', sources);
+  assert.match(reviewer, /a Task changes neither the UI nor a public API, otherwise it is a Story in disguise, a High finding, unless its line in the Task List of the approved plan ends with `· task:` and a reason/);
+  assert.match(reviewer, /\*\*High:\*\* .+; a Task that changes the UI or a public API, with no `· task:` reason on its line in the plan\./);
+});
+
 test('renderAll gives the eleven agents and the rules file, by path under .claude/', () => {
   assert.deepEqual([...renderAll(sources).keys()].sort(), [
     ...Object.keys(sources.roster.roles).map((r) => `agents/${r}.md`),
