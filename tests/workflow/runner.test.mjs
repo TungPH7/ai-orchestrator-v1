@@ -178,6 +178,18 @@ test('a fix run keeps in state.json the head it started from and which note it w
   assert.deepEqual({ purpose: run.purpose, head: run.head, note: run.note }, { purpose: 'fix', head: 'd1d2d3d', note: '0123456789ab' });
 });
 
+// private-car-v1, plan of PCAR-52: whether the run of ba that creates the items made any, once it stops on max-turns,
+// is the count of items and links of the Epic against the one it started from.
+test('a run that creates the items keeps in state.json the count of items and links it started from', async () => {
+  const { world, gather } = specWorld();
+  const h = harness(world, {});
+  let decided = 0;
+  const items = { role: 'ba', key: 'DEMO-20', effort: 'high', purpose: 'plan-items', prompt: 'Create the items.', before: { items: 3, links: 1 } };
+  const decide = () => (decided++ === 0 ? { go: true, runs: [items], lines: [] } : { go: false, reason: 'nothing left', next: '/ao-status DEMO-20', lines: [] });
+  await h.run({ gather, decide });
+  assert.deepEqual(h.states[0].runs[0].before, { items: 3, links: 1 });
+});
+
 // Pilot 1, review cost (option 2): the review agents start from a pack the runner writes, not from many fetches.
 test('a full review run starts from the context pack the runner asks for; a build run and a review of the new part do not', async () => {
   const one = (run) => { let decided = 0; return () => (decided++ === 0 ? { go: true, runs: [run], lines: [] } : { go: false, reason: 'nothing left', next: '-', lines: [] }); };

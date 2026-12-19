@@ -159,6 +159,21 @@ test('an item comes with the newest comment of SEO Specialist, signed by its Age
   assert.equal((await gather('build', 'DEMO-15', { change: plain })).item.seoComment, null);
 });
 
+// private-car-v1, plan of PCAR-52: ba stopped before it commented the keys of the items on the Epic, which its prompt
+// makes a condition of stage plan being done; ao-step checks it before gate ② (plan-items.mjs).
+test('an Epic comes with the keys that the comments of ba on it name', async () => {
+  const commented = (comments) => (a) => {
+    a.jira['/rest/api/3/issue/DEMO-11/comment'] = { isLast: true, comments };
+  };
+  const keys = (await gather('plan', 'DEMO-11', { change: commented([
+    { created: '2026-11-20T09:00:00.000+0700', body: 'Business Analyst: đã tạo DEMO-12, DEMO-15.' },
+    { created: '2026-11-20T10:00:00.000+0700', body: 'Business Analyst: thêm DEMO-16 và DEMO-12.' },
+    { created: '2026-11-20T11:00:00.000+0700', body: 'Solution Architect: DEMO-99 chờ DEMO-12' },
+  ]) })).item.keysCommented;
+  assert.deepEqual(keys, ['DEMO-12', 'DEMO-15', 'DEMO-16']);
+  assert.deepEqual((await gather('plan', 'DEMO-11', { change: commented([]) })).item.keysCommented, []);
+});
+
 // Review of shop PR #80 (security, Medium): your seo-ok holds one comment of seo, by its id and a hash of its text, which
 // ao-step keeps in .ai/runs/<KEY>/seo-ok.json.
 test('an item comes with the mark of the newest comment of seo, and the mark your seo-ok kept', async () => {

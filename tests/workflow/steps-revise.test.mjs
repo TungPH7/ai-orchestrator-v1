@@ -15,7 +15,7 @@ const CHECKOUT = { branch: BRANCH, from: 'develop' };
 const SPEC = '# Spec\n\nMàn hình ở `docs/specs/DEMO-20/design.md`.\n\n### Non-functional requirements\n\n- nhanh\n\n## Open Questions\n\nKhông có.\n';
 const ASKING = SPEC.replace('Không có.', '- Q1: có cần nút xóa tất cả không?');
 const DESIGN = '# Design\n\n## Open Questions\n\nKhông có.\n';
-const PLAN = '# Plan\n\n## Task List\n\n- [ ] Story: Xóa một dòng · be-dev, fe-dev (Sub-task)\n\n## Open Questions\n\n- Không có.\n';
+const PLAN = '# Plan\n\n## Task List\n\n- [ ] Story 1: Xóa một dòng · be-dev, fe-dev (Sub-task)\n\n## Open Questions\n\n- Không có.\n';
 const NOTE = 'Bỏ AC3; thêm AC: xóa dòng cuối thì giỏ hiện "Giỏ hàng trống".';
 const ci = { green: true, failed: false, pending: false, started: true };
 
@@ -24,7 +24,7 @@ function epicFacts(state, { command = 'spec', pr = { number: 14, state: 'open', 
   return {
     command,
     space: 'DEMO',
-    item: { key: 'DEMO-20', type: 'Epic', workType: 'epic', state, status, summary: 'Xóa sản phẩm', labels: [], flagged: false, flag: null, children: children ?? (state === 'specifying' ? [] : [{ key: 'DEMO-21', state: 'new', subtasks: [] }]), requests: [], subtasks: [], gates: { 'spec-approval': '2026-11-10T09:00:00Z' } },
+    item: { key: 'DEMO-20', type: 'Epic', workType: 'epic', state, status, summary: 'Xóa sản phẩm', labels: [], flagged: false, flag: null, children: children ?? (state === 'specifying' ? [] : [{ key: 'DEMO-21', summary: 'Xóa một dòng', workType: 'story', state: 'new', blockedBy: [], subtasks: [] }]), requests: [], subtasks: [], gates: { 'spec-approval': '2026-11-10T09:00:00Z' } },
     docs: { branch: BRANCH, exists: true, pr, spec, design: DESIGN, plan },
     pr: null,
     wip: { epicShaping: { used: 1, limit: 1 }, devAgent: {} },
