@@ -413,3 +413,11 @@ test('a lane git could not remove is no longer marked ready, so the next run ins
   assert.match((await keeper.prune()).join(' '), /The lane of SHOP-8 could not be removed: error: Directory not empty/);
   assert.equal(existsSync(join(made.dir, '.ai', 'lane-ready')), false);
 });
+
+// /ao-run PCAR-52 of private-car-v1: the refusal is a wait for another item's lane, so the runner says so (waits item).
+test('a lane refused past runs.lanes_max waits for an item', async (t) => {
+  const s = setup(t, { settings: { worktrees: true, lanesMax: 1, copy: [] } });
+  assert.equal((await s.keeper.ensure('SHOP-11')).ok, true);
+  const second = await s.keeper.ensure('SHOP-12');
+  assert.deepEqual([second.ok, second.waits], [false, 'item']);
+});

@@ -77,7 +77,7 @@ test('a command that failed in this run, or started MAX_STARTS times, is not sta
   const items = [epic('in-progress'), story('DEMO-21', 'ready'), story('DEMO-22', 'ready')];
   const decide = decider({ 'build DEMO-21': GO('be-dev'), 'build DEMO-22': GO('fe-dev') });
   const starts = new Map([['build DEMO-22', MAX_STARTS]]);
-  const { start, waiting } = await round({ items, decide, failed: new Set(['build DEMO-21']), starts });
+  const { start, waiting } = await round({ items, decide, failed: new Map([['build DEMO-21', { key: 'DEMO-21', state: 'ready' }]]), starts });
   assert.deepEqual(start, []);
   assert.deepEqual(waiting.map(({ key, waits }) => `${key} ${waits}`), ['DEMO-21 fix', 'DEMO-22 fix']);
 });
@@ -287,4 +287,67 @@ test('a round that takes more than 5 minutes is logged', async () => {
     now: () => clock, sleep: async (ms) => { clock += ms; }, log: (line) => log.push(line),
   });
   assert.ok(log.includes('a round took 7 min: reading the board and the dry runs of ao-step'), log.join('\n'));
+});
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-16): /ao-qa PCAR-59 stopped while the item was In Progress, and "qa PCAR-59
+// failed in this run" held it for the rest of the run, though it came back to Ready for QA. A command that failed is
+// tried again once its item is in another state.
+test('a command that failed is tried again once its item changed state', async () => {
+  const items = [epic('in-progress'), story('DEMO-21', 'ready-for-qa')];
+  const decide = decider({ 'qa DEMO-21': GO('qa', { qa: { environment: 'development' } }) });
+  const same = new Map([['qa DEMO-21', { key: 'DEMO-21', state: 'ready-for-qa' }]]);
+  assert.deepEqual((await round({ items, decide, failed: same })).start, []);
+  const moved = new Map([['qa DEMO-21', { key: 'DEMO-21', state: 'in-progress' }]]);
+  const { start } = await round({ items, decide, failed: moved });
+  assert.deepEqual(start.map(({ command, arg }) => `${command} ${arg}`), ['qa DEMO-21']);
+  assert.equal(moved.size, 0, 'the failure is forgotten');
+});
+
+// /ao-run PCAR-52 (2026-12-13 and 2026-12-17): "/ao-build PCAR-58: STOP 4 lanes are open …" was taken as a failure,
+// and PCAR-58 was never started again once lanes were free. A command that ended waiting for an item is tried again at
+// the next round, and such a try does not count towards MAX_STARTS: it made no run.
+test('a command that ended waiting for an item is started again, past MAX_STARTS, until it runs', async () => {
+  const board = { items: [epic('in-progress'), story('DEMO-21', 'ready')], pulls: [] };
+  let tries = 0;
+  const w = world(board, {
+    'build DEMO-21': (b) => {
+      tries += 1;
+      if (tries <= MAX_STARTS + 1) return STOP('item', '4 lanes are open (DEMO-1, DEMO-2, DEMO-3, DEMO-4), the most runs.lanes_max allows');
+      b.items[1].state = 'in-qa';
+      return STOP('you', 'Accept');
+    },
+  });
+  const end = await runDispatcher({ scope: { epic: 'DEMO-20' }, cap: 1, budgetUsd: 30, idleMs: 60 * 60000, pollMs: 120000, readBoard: w.readBoard, readLocks: () => [], decide: boardDecider(board), start: w.start, spent: () => 0, stopAsked: () => false, now: w.now, sleep: w.sleep, log: w.logLine });
+  assert.equal(w.started.length, MAX_STARTS + 2);
+  assert.equal(end.reason, 'idle');
+  assert.ok(!w.log.some((line) => line.startsWith('needs a fix')), w.log.join('\n'));
+});
+
+// /ao-run PCAR-52 (2026-12-13): "start /ao-fix 58" read as a fix of PCAR-58, while 58 was the PR of PCAR-55. A command
+// on a PR names its item.
+test('the start of a command on a PR names its item', async () => {
+  const board = { items: [epic('in-progress'), story('DEMO-21', 'in-review')], pulls: [{ key: 'DEMO-21', number: 58, draft: false }] };
+  const w = world(board, { 'review 58': (b) => ((b.items[1].state = 'in-qa'), STOP('you', 'gate ③')) });
+  const decide = async (command, arg) => (command === 'review' && arg === 58 && board.items[1].state === 'in-review' ? GO('reviewer') : STOP('you', 'later'));
+  await runDispatcher({ scope: { epic: 'DEMO-20' }, cap: 1, budgetUsd: 30, idleMs: 0, pollMs: 1000, readBoard: w.readBoard, readLocks: () => [], decide, start: w.start, spent: () => 0, stopAsked: () => false, now: w.now, sleep: w.sleep, log: w.logLine });
+  assert.ok(w.log.includes('start /ao-review 58 (DEMO-21)'), w.log.join('\n'));
+});
+
+// Only a stop that waits for a fix holds a command for the rest of the run. One that waits for the deploy of develop
+// (/ao-qa while a head of develop is on its way to Development) made no run either: it is tried again, as one that
+// waits for an item, and counts towards neither the failures nor MAX_STARTS.
+test('a command that ended waiting for the deploy is no failure and is tried again', async () => {
+  const board = { items: [epic('in-progress'), story('DEMO-21', 'ready-for-qa')], pulls: [] };
+  let tries = 0;
+  const w = world(board, {
+    'qa DEMO-21': (b) => {
+      tries += 1;
+      if (tries <= MAX_STARTS + 1) return STOP('deploy', 'a head of develop is on its way to development');
+      b.items[1].state = 'in-qa';
+      return STOP('you', 'Accept');
+    },
+  });
+  await runDispatcher({ scope: { epic: 'DEMO-20' }, cap: 1, budgetUsd: 30, idleMs: 0, pollMs: 120000, readBoard: w.readBoard, readLocks: () => [], decide: boardDecider(board), start: w.start, spent: () => 0, stopAsked: () => false, now: w.now, sleep: w.sleep, log: w.logLine });
+  assert.equal(w.started.length, MAX_STARTS + 2);
+  assert.ok(!w.log.some((line) => line.startsWith('needs a fix')), w.log.join('\n'));
 });

@@ -265,3 +265,10 @@ test('/ao-qa of the findings Task does not record the findings of its own PR in 
   assert.equal(goesOn.runs[0].resume, 's-qa', 'the stopped run goes on');
   assert.ok(goesOn.lines.includes(line), goesOn.lines.join('\n'));
 });
+
+// /ao-run PCAR-52 of private-car-v1 (2026-12-16): the dispatcher read PCAR-59 as Ready for QA just before QA failed it
+// back to In Progress; "/ao-qa PCAR-59: STOP … not Ready for QA" was a fix, and /ao-qa was never started again in that
+// /ao-run. An item not Ready for QA waits for the item.
+test('/ao-qa on an item not Ready for QA waits for the item, not for a fix', () => {
+  assert.equal(decide(qaFacts({ item: { state: 'in-progress', status: 'In Progress' } })).waits, 'item');
+});
