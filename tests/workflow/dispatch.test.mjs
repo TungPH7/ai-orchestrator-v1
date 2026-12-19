@@ -38,6 +38,26 @@ test('the scope of an Epic takes the Bugs that relate to it or to one of its ite
   assert.deepEqual(scopeOf(doneStory, { epic: 'DEMO-20' }).map(({ key }) => key), ['DEMO-20', 'DEMO-104'], 'a Bug of a Story already Done, which the board leaves out');
 });
 
+// private-car-v1, /ao-run PCAR-52: one dry run took about 12 s, so a round of 29 items asked one after the other took
+// about 6 minutes, and an item whose flag you took off waited for the round after.
+test('a round asks ao-step about four candidates at a time, and plans them in the order of the board', async () => {
+  const keys = ['DEMO-21', 'DEMO-22', 'DEMO-23', 'DEMO-24', 'DEMO-25', 'DEMO-26', 'DEMO-27'];
+  const items = [epic('in-progress'), ...keys.map((key) => story(key, 'ready'))];
+  let running = 0;
+  let most = 0;
+  // The later on the board, the sooner its answer: the order of the plan is the board's, not that of the answers.
+  const decide = async (command, arg) => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((done) => setTimeout(done, 5 * (30 - Number(arg.split('-')[1]))));
+    running -= 1;
+    return command === 'build' && arg === 'DEMO-23' ? STOP('next', 'go on', { then: { command: 'qa', arg } }) : STOP('item', `wait ${arg}`);
+  };
+  const { waiting } = await round({ items, decide });
+  assert.equal(most, 4);
+  assert.deepEqual(waiting.map(({ key, reason }) => `${key} ${reason}`), [...keys.map((key) => `${key} wait ${key}`)]);
+});
+
 test('a round starts what is done first: QA, then review, then build, each kind in the order of the board', async () => {
   const items = [epic('in-progress'), story('DEMO-21', 'ready'), story('DEMO-22', 'ready-for-qa'), story('DEMO-23', 'in-review'), story('DEMO-24', 'ready')];
   const pulls = [{ key: 'DEMO-23', number: 15, draft: false }];
