@@ -7,7 +7,9 @@ import { defineConfig, devices, type Project } from '@playwright/test';
 // - local: the tests tagged @local, on the apps started here. They call the API itself, which only the apps of an
 //   environment reach.
 // - environment: every other test, on E2E_BASE_URL, with basic auth from E2E_HTTP_USER and E2E_HTTP_PASSWORD when both
-//   are set. Chrome and the request fixture send that basic auth to the origin of E2E_BASE_URL only.
+//   are set. Chrome and the request fixture send that basic auth to the origin of E2E_BASE_URL only. Keep the
+//   environment project on Chrome: WebKit answers 401 when httpCredentials carry an origin, and gets in only without
+//   one, which would send the password to every host a test reaches (private-car-v1, QA of PCAR-77).
 // Without E2E_BASE_URL every test runs on the apps started here, as before.
 //
 // Playwright writes the context options into a trace, httpCredentials with the password in clear, so the trace of an
