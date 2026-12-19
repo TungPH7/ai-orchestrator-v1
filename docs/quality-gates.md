@@ -474,7 +474,7 @@ Các việc sau còn để ngỏ, vì cần bạn quyết:
 - **App riêng cho quyền Workflows,** chỉ `devops` dùng. Khi đó key của `ao-dev` không còn mở được workflow.
 - **Đưa `--go` ra khỏi luật `allow`** của `.claude/settings.json`. Khi đó Claude Code hỏi bạn trước mỗi lần chạy agent, kể cả khi model của phiên chính bị văn bản trên Jira hay PR dẫn dắt.
 - **Đưa key và login của bạn ra khỏi tầm của agent:** chạy agent dưới một tài khoản Windows riêng (`ao-agent`), không có keyring, credential git, khóa SSH hay token Jira của bạn. Bạn chấp nhận rủi ro này tới 2026-12-31 (Pilot 3, Phiên 31 · Lượt 15); `ao-agent` làm ngay sau Pilot 3 (spec 2.9 mục 5).
-- **`GH_TOKEN` của phiên hết hạn sau 1 giờ.** Lượt dài hơn sẽ hỏng ở các lệnh `gh` sau giờ đầu; `git` và `ao-pr.mjs` thì không, vì chúng mua token mỗi lần.
+- **`GH_TOKEN` của phiên hết hạn sau 1 giờ.** Lượt dài hơn sẽ hỏng ở các lệnh `gh` sau giờ đầu; `git` và `ao-pr.mjs` thì không, vì chúng mua token mỗi lần. Hook `jira-guard` cũng không: `ao-agent.mjs` ghi giờ hết hạn vào `AO_GH_TOKEN_EXPIRES_AT`, và khi còn dưới 10 phút, hook mua một token chỉ đọc mới của `ao-review`, chỉ dùng trong lần kiểm đó (private-car-v1, PCAR-91: build 77 phút không Complete được Sub-task). Nếu GitHub vẫn trả 401, lý do từ chối nói rằng chỉ cần chạy lại lệnh.
 
 ## Ruleset
 

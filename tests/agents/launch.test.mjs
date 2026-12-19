@@ -129,3 +129,10 @@ test('the helper command quotes the kit folder with forward slashes, and refuses
   assert.equal(credentialHelper('D:\\Document\\My Projects\\shop\\.ai-orchestrator'), 'node "D:/Document/My Projects/shop/.ai-orchestrator/scripts/ao-git-credential.mjs"');
   for (const dir of ['D:\\a"b', 'D:\\$HOME', 'D:\\`x`', 'D:\\a\nb']) assert.throws(() => credentialHelper(dir), /cannot be quoted/, dir);
 });
+
+// private-car-v1, PCAR-91: the hooks of the session buy a new token of ao-review near the end of GH_TOKEN, so they need
+// to know when it ends. A dry run, with no token bought, has no end.
+test('the session says when its GH_TOKEN ends, when ao-agent.mjs knows it', () => {
+  assert.equal(plan('fe-dev', [], { identity: { ...identity, expiresAt: '2026-12-17T11:00:00Z' } }).env.AO_GH_TOKEN_EXPIRES_AT, '2026-12-17T11:00:00Z');
+  assert.ok(!('AO_GH_TOKEN_EXPIRES_AT' in plan('fe-dev').env));
+});
